@@ -36,12 +36,21 @@ struct RunningGame {
     temp_dir: PathBuf,
     /// Started in Steam library mode (`temp_dir` is the sim dir inside the install)
     steam: bool,
+    /// Unix time in ms, kept here so the window can get it back after a page reload
+    started_at: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct StartGameResponse {
     pub path: String,
     pub needs_discord_restart: bool,
+    pub started_at: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunningGameInfo {
+    pub id: String,
+    pub started_at: i64,
 }
 
 /// State to track all running game processes
@@ -49,6 +58,37 @@ struct AppState {
     running_games: Mutex<HashMap<String, RunningGame>>,
     /// Steam library mode installs, by Discord game ID
     steam_installs: Mutex<HashMap<String, SteamInstall>>,
+    /// Games being started or stopped right now (see BusyGame)
+    busy_games: Mutex<HashSet<String>>,
+}
+
+/// Marks a game as being started or stopped until dropped. Both touch the game's
+/// folder and Steam install, so a second start or stop of the same game in the
+/// meantime is refused instead of undoing what the first one is doing.
+struct BusyGame<'a> {
+    state: &'a AppState,
+    game_id: String,
+}
+
+impl<'a> BusyGame<'a> {
+    fn mark(state: &'a AppState, game_id: &str) -> Result<Self, String> {
+        let mut busy = state.busy_games.lock().map_err(|e| e.to_string())?;
+        if !busy.insert(game_id.to_string()) {
+            return Err("This game is starting or stopping, try again in a moment".to_string());
+        }
+        Ok(BusyGame {
+            state,
+            game_id: game_id.to_string(),
+        })
+    }
+}
+
+impl Drop for BusyGame<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut busy) = self.state.busy_games.lock() {
+            busy.remove(&self.game_id);
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -102,6 +142,10 @@ struct CacheData {
 pub struct FetchGamesResponse {
     pub games: Vec<Game>,
     pub from_cache: bool,
+    /// Why the list couldn't be downloaded, when an expired cache was used instead
+    /// (offline, Discord down, rate limited...). Its date (RFC 3339) is in `cached_at`.
+    pub fetch_error: Option<String>,
+    pub cached_at: Option<String>,
 }
 
 fn get_cache_path() -> Option<PathBuf> {
@@ -162,7 +206,13 @@ fn write_favorites(favorites: &HashSet<String>) -> Result<(), String> {
 }
 
 async fn fetch_from_api() -> Result<Vec<Game>, String> {
-    let client = reqwest::Client::new();
+    // Without timeouts a stalled connection leaves the app on the loading screen forever.
+    // Not a total timeout: the list is several MB and a slow link still gets it.
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
     let response_games = client
         .get(DISCORD_GAMES_API_URL)
         .header("User-Agent", "DisactivitySteam/1.0.0")
@@ -217,13 +267,32 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
                 return Ok(FetchGamesResponse {
                     games: cache.games,
                     from_cache: true,
+                    fetch_error: None,
+                    cached_at: Some(cache.timestamp.to_rfc3339()),
                 });
             }
         }
     }
 
-    // Fetch from API
-    let games = fetch_from_api().await?;
+    // Fetch from API. On startup, an expired cache beats an empty list when Discord
+    // can't be reached; a manual refresh reports the error and keeps the current list.
+    let games = match fetch_from_api().await {
+        Ok(games) => games,
+        Err(e) => {
+            if !force_refresh {
+                if let Some(cache) = read_cache() {
+                    eprintln!("Warning: {}", e);
+                    return Ok(FetchGamesResponse {
+                        games: cache.games,
+                        from_cache: true,
+                        fetch_error: Some(e),
+                        cached_at: Some(cache.timestamp.to_rfc3339()),
+                    });
+                }
+            }
+            return Err(e);
+        }
+    };
 
     // Write to cache
     if let Err(e) = write_cache(&games) {
@@ -233,6 +302,8 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
     Ok(FetchGamesResponse {
         games,
         from_cache: false,
+        fetch_error: None,
+        cached_at: None,
     })
 }
 
@@ -518,6 +589,35 @@ fn cleanup_stale_steam_installs() {
     save_steam_installs(&HashMap::new());
 }
 
+/// Kill fake game processes left in the temp folder by a session that did not exit
+/// cleanly. That folder is removed on a clean exit, so it only exists here after a crash
+/// or a killed app (and single-instance rules out another Disactivity using it).
+/// Runs before the window opens, which costs a second or two only after a crash: in the
+/// background it could kill or delete a game started right away.
+fn cleanup_stale_games() {
+    let temp_base = std::env::temp_dir().join("disactivity");
+    if !temp_base.exists() {
+        return;
+    }
+    // %TEMP% can be a short 8.3 path (C:\Users\NAME~1\...) while the process path is
+    // the long one, or the other way around: match both
+    let long = fs::canonicalize(&temp_base)
+        .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())
+        .unwrap_or_default();
+    let script = r#"
+$dirs = @($env:DISACTIVITY_DIR, $env:DISACTIVITY_DIR_LONG) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
+Get-Process | Where-Object { $p = $_.Path; $p -and ($dirs | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) } | Stop-Process -Force
+"#;
+    let _ = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("DISACTIVITY_DIR", &temp_base)
+        .env("DISACTIVITY_DIR_LONG", long)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let _ = fs::remove_dir_all(&temp_base);
+}
+
 /// Find a real install (or started download) of any of the game's Steam apps
 fn find_real_steam_install(libraries: &[PathBuf], steam_app_ids: &[String]) -> Option<PathBuf> {
     steam_app_ids.iter().find_map(|id| {
@@ -797,6 +897,7 @@ fn start_steam_game(
                 process,
                 temp_dir: sim_dir,
                 steam: true,
+                started_at: Utc::now().timestamp_millis(),
             },
             needs_discord_restart,
         )),
@@ -931,6 +1032,8 @@ fn start_game(
     hide_window: bool,
     state: tauri::State<'_, AppState>,
 ) -> Result<StartGameResponse, String> {
+    let _busy = BusyGame::mark(&state, &game_id)?;
+
     // Check if game is already running
     {
         let running = state.running_games.lock().map_err(|e| e.to_string())?;
@@ -942,11 +1045,11 @@ fn start_game(
     if use_steam {
         let (game, needs_discord_restart) = start_steam_game(&state, &game_id, &game_name, &steam_app_ids, hide_window)?;
         let path = game.temp_dir.to_string_lossy().to_string();
-        let mut running = state.running_games.lock().map_err(|e| e.to_string())?;
-        running.insert(game_id, game);
+        let started_at = add_running_game(&state, game_id, game)?;
         return Ok(StartGameResponse {
             path,
             needs_discord_restart,
+            started_at,
         });
     }
 
@@ -971,47 +1074,99 @@ fn start_game(
         })?;
 
     // Store the running game
-    let mut running = state.running_games.lock().map_err(|e| e.to_string())?;
-    running.insert(
-        game_id.clone(),
+    let started_at = add_running_game(
+        &state,
+        game_id,
         RunningGame {
             process,
             temp_dir,
             steam: false,
+            started_at: Utc::now().timestamp_millis(),
         },
-    );
+    )?;
 
     Ok(StartGameResponse {
         path: final_exe_path.to_string_lossy().to_string(),
         needs_discord_restart: false,
+        started_at,
     })
 }
 
-#[tauri::command]
-fn stop_game(game_id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+/// Store a started game and return its start time
+fn add_running_game(state: &AppState, game_id: String, game: RunningGame) -> Result<i64, String> {
+    let started_at = game.started_at;
     let mut running = state.running_games.lock().map_err(|e| e.to_string())?;
+    running.insert(game_id, game);
+    Ok(started_at)
+}
 
-    if let Some(mut game) = running.remove(&game_id) {
-        // Kill the process
-        let _ = game.process.kill();
-        let _ = game.process.wait();
+/// Kill a game's process and undo what was created for it
+fn end_game(state: &AppState, game_id: &str, mut game: RunningGame) {
+    let _ = game.process.kill();
+    let _ = game.process.wait();
 
-        // Cleanup temp directory
-        cleanup_game(&game.temp_dir)?;
-
-        // Steam library mode: drop the fake install unless it is kept as a favorite
-        if game.steam {
-            release_steam_install(&state, &game_id, |i| i.running = false);
+    // The exe can stay locked for a moment after the process ends
+    if cleanup_game(&game.temp_dir).is_err() {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if let Err(e) = cleanup_game(&game.temp_dir) {
+            eprintln!("Warning: {}", e);
         }
     }
 
+    // Steam library mode: drop the fake install unless it is kept as a favorite
+    if game.steam {
+        release_steam_install(state, game_id, |i| i.running = false);
+    }
+}
+
+#[tauri::command(async)]
+fn stop_game(game_id: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let _busy = BusyGame::mark(&state, &game_id)?;
+
+    // Take the game out first, so the lock isn't held while the process is killed
+    let game = state.running_games.lock().map_err(|e| e.to_string())?.remove(&game_id);
+    if let Some(game) = game {
+        end_game(&state, &game_id, game);
+    }
     Ok(())
 }
 
-#[tauri::command]
-fn get_running_games(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
-    let running = state.running_games.lock().map_err(|e| e.to_string())?;
-    Ok(running.keys().cloned().collect())
+/// Games still running, with their start time. Games whose process ended without
+/// stop_game (killed in Task Manager, crashed) are cleaned up and left out.
+#[tauri::command(async)]
+fn get_running_games(state: tauri::State<'_, AppState>) -> Result<Vec<RunningGameInfo>, String> {
+    let state: &AppState = &state;
+    let mut exited = Vec::new();
+    let info = {
+        let mut running = state.running_games.lock().map_err(|e| e.to_string())?;
+        let mut ended = Vec::new();
+        for (id, game) in running.iter_mut() {
+            // Ok(None) = still running; an error also counts as gone
+            if !matches!(game.process.try_wait(), Ok(None)) {
+                ended.push(id.clone());
+            }
+        }
+        for id in ended {
+            // A game being stopped right now is left to stop_game
+            let Ok(busy) = BusyGame::mark(state, &id) else {
+                continue;
+            };
+            if let Some(game) = running.remove(&id) {
+                exited.push((id, game, busy));
+            }
+        }
+        running
+            .iter()
+            .map(|(id, game)| RunningGameInfo {
+                id: id.clone(),
+                started_at: game.started_at,
+            })
+            .collect()
+    };
+    for (id, game, _busy) in exited {
+        end_game(state, &id, game);
+    }
+    Ok(info)
 }
 
 #[tauri::command]
@@ -1087,9 +1242,11 @@ pub fn run() {
         .manage(AppState {
             running_games: Mutex::new(HashMap::new()),
             steam_installs: Mutex::new(HashMap::new()),
+            busy_games: Mutex::new(HashSet::new()),
         })
         .setup(|app| {
             cleanup_stale_steam_installs();
+            cleanup_stale_games();
             ensure_notification_shortcut(app);
             create_tray(app)?;
 

@@ -59,6 +59,11 @@
       "title": "Dados carregados do cache",
       "description": "{{count}} jogos carregados do cache."
     },
+    "offline": {
+      "title": "Usando a lista salva",
+      "description": "Não foi possível baixar a lista do Discord ({{error}}). Usando a lista salva de {{count}} jogos, de {{date}}. Clique em Atualizar para tentar de novo.",
+      "refreshFailed": "Não foi possível atualizar, a lista atual continua. ({{error}})"
+    },
     "error": {
       "title": "Erro",
       "fetchFailed": "Não foi possível buscar os jogos: {{error}}"
@@ -216,6 +221,9 @@
     "noGames": "Nenhum jogo em execução"
   },
   "notifications": {
+    "gameEnded": {
+      "body": "O jogo falso foi fechado fora do Disactivity, então a atividade no Discord parou."
+    },
     "timerEnd": {
       "body": "O timer de {{count}} minutos terminou.",
       "stopped": "O timer de {{count}} minutos terminou e o jogo foi parado."

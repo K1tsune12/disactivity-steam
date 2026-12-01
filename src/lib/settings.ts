@@ -23,7 +23,8 @@ export interface AppSettings {
     hideGameWindows: boolean
     /** The close button hides the app to the system tray instead of quitting */
     closeToTray: boolean
-    /** Time (ms) when the app closes itself. Only for this session, never saved */
+    /** Time (ms) when the app closes itself. Only for this session: kept in
+     *  sessionStorage, which survives a page reload but not closing the app */
     autoCloseAt: number | null
 }
 
@@ -31,6 +32,7 @@ export const QUEST_TIMER_OPTIONS = [15, 30, 45, 60]
 export const MAX_MINUTES = 24 * 60
 
 const STORAGE_KEY = "disactivitySettings"
+const AUTO_CLOSE_KEY = "disactivityAutoCloseAt"
 const DEFAULT_SETTINGS: AppSettings = {
     questTimerEnabled: true,
     questTimerMinutes: 15,
@@ -45,7 +47,17 @@ const DEFAULT_SETTINGS: AppSettings = {
     autoCloseAt: null,
 }
 
+function readAutoCloseAt(): number | null {
+    try {
+        const value = Number(sessionStorage.getItem(AUTO_CLOSE_KEY))
+        return value > 0 ? value : null
+    } catch {
+        return null
+    }
+}
+
 function readSettings(): AppSettings {
+    const autoCloseAt = readAutoCloseAt()
     try {
         const raw = localStorage.getItem(STORAGE_KEY)
         if (raw) {
@@ -53,12 +65,12 @@ function readSettings(): AppSettings {
             // Older test builds stored a boolean instead of the action
             if (saved.stopOnTimerEnd && !saved.timerEndAction) saved.timerEndAction = "stop"
             delete saved.stopOnTimerEnd
-            return { ...DEFAULT_SETTINGS, ...saved, autoCloseAt: null }
+            return { ...DEFAULT_SETTINGS, ...saved, autoCloseAt }
         }
     } catch {
         // Storage unavailable or corrupted: fall back to the defaults
     }
-    return DEFAULT_SETTINGS
+    return { ...DEFAULT_SETTINGS, autoCloseAt }
 }
 
 let current = readSettings()
@@ -76,6 +88,15 @@ export function setSettings(update: Partial<AppSettings>) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted))
     } catch {
         // Keep the setting for this session even if it cannot be saved
+    }
+    try {
+        if (current.autoCloseAt === null) {
+            sessionStorage.removeItem(AUTO_CLOSE_KEY)
+        } else {
+            sessionStorage.setItem(AUTO_CLOSE_KEY, String(current.autoCloseAt))
+        }
+    } catch {
+        // Only matters after a page reload
     }
     listeners.forEach((listener) => listener())
 }

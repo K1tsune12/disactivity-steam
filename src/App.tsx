@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, useRef } from "react"
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { invoke } from "@tauri-apps/api/core"
 import { Input } from "@/components/ui/input"
@@ -10,7 +10,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { Search, RefreshCw, Gamepad2, Loader2, Star, Filter } from "lucide-react"
 import { exit } from "@tauri-apps/plugin-process"
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { getSettings, useSettings } from "@/lib/settings"
 import { playSound } from "@/lib/sound"
 import { Translated, type TextKey } from "@/components/translated"
@@ -32,15 +32,58 @@ import {
 interface FetchGamesResponse {
     games: Game[]
     from_cache: boolean
+    /** Why the download failed, when an expired cache from `cached_at` was used instead */
+    fetch_error: string | null
+    cached_at: string | null
 }
 
 interface StartGameResponse {
     path: string
     needs_discord_restart: boolean
+    started_at: number
+}
+
+interface RunningGameInfo {
+    id: string
+    started_at: number
+}
+
+// Timer ends already handled, kept for the session so a page reload (right click >
+// Reload) doesn't notify or stop the same game twice
+const TIMER_HANDLED_KEY = "disactivityTimerHandled"
+
+function readTimerHandled(): Set<string> {
+    try {
+        return new Set(JSON.parse(sessionStorage.getItem(TIMER_HANDLED_KEY) || "[]"))
+    } catch {
+        return new Set()
+    }
+}
+
+function saveTimerHandled(handled: Set<string>) {
+    try {
+        sessionStorage.setItem(TIMER_HANDLED_KEY, JSON.stringify([...handled]))
+    } catch {
+        // Only matters after a reload
+    }
+}
+
+// How often the running games are checked against the backend, to drop games whose
+// process ended outside the app (killed in Task Manager, crashed)
+const RUNNING_SYNC_INTERVAL_MS = 10000
+
+/** A callback that never changes identity but always runs the latest version, so the
+ *  memoized game cards don't all re-render whenever the app re-renders */
+function useStableCallback<Args extends unknown[], Result>(fn: (...args: Args) => Result) {
+    const ref = useRef(fn)
+    useLayoutEffect(() => {
+        ref.current = fn
+    })
+    return useCallback((...args: Args) => ref.current(...args), [])
 }
 
 export default function GameLauncher() {
-    const { t } = useTranslation()
+    const { t, i18n } = useTranslation()
     const [searchQuery, setSearchQuery] = useState("")
     // Filtering ~20k games on every key press makes typing stutter; wait for a pause
     const [debouncedQuery, setDebouncedQuery] = useState("")
@@ -52,7 +95,6 @@ export default function GameLauncher() {
     const [settingsOpen, setSettingsOpen] = useState(false)
     const settings = useSettings()
     const [games, setGames] = useState<Game[]>([])
-    const [filteredGames, setFilteredGames] = useState<Game[]>([])
     const [currentPage, setCurrentPage] = useState(1)
     const [isLoading, setIsLoading] = useState(true)
     const [isRefreshing, setIsRefreshing] = useState(false)
@@ -60,6 +102,7 @@ export default function GameLauncher() {
     const [loadingGames, setLoadingGames] = useState<Set<string>>(new Set())
     const [favorites, setFavorites] = useState<Set<string>>(new Set())
     const [gameStartTimes, setGameStartTimes] = useState<Map<string, number>>(new Map())
+    const mainRef = useRef<HTMLElement>(null)
     const ITEMS_PER_PAGE = 50
 
     const fetchGames = async (forceRefresh: boolean = false) => {
@@ -72,12 +115,23 @@ export default function GameLauncher() {
 
             const response = await invoke<FetchGamesResponse>("fetch_games", { forceRefresh })
             setGames(response.games)
-            setFilteredGames(response.games)
             setCurrentPage(1)
 
             if (forceRefresh) {
                 toast.success(t("toast.refreshed.title"), {
                     description: t("toast.refreshed.description", { count: response.games.length }),
+                })
+            } else if (response.fetch_error) {
+                const date = response.cached_at
+                    ? new Date(response.cached_at).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })
+                    : "?"
+                toast.warning(t("toast.offline.title"), {
+                    description: t("toast.offline.description", {
+                        count: response.games.length,
+                        date,
+                        error: response.fetch_error,
+                    }),
+                    duration: 10000,
                 })
             } else if (response.from_cache) {
                 toast.info(t("toast.loadedFromCache.title"), {
@@ -85,9 +139,17 @@ export default function GameLauncher() {
                 })
             }
         } catch (error) {
-            toast.error(t("toast.error.title"), {
-                description: t("toast.error.fetchFailed", { error }),
-            })
+            if (forceRefresh && games.length > 0) {
+                // The list on screen stays; say so instead of a bare error
+                toast.warning(t("toast.error.title"), {
+                    description: t("toast.offline.refreshFailed", { error }),
+                    duration: 10000,
+                })
+            } else {
+                toast.error(t("toast.error.title"), {
+                    description: t("toast.error.fetchFailed", { error }),
+                })
+            }
         } finally {
             setIsLoading(false)
             setIsRefreshing(false)
@@ -103,10 +165,48 @@ export default function GameLauncher() {
         }
     }
 
+    // The games keep running in the backend when the page reloads, so the list of running
+    // games and their start times always comes from there. Bumped on every start and
+    // stop, so a sync answer that was sent before one of them is thrown away.
+    const runningVersion = useRef(0)
+    const syncRunningGames = useStableCallback(async () => {
+        const version = runningVersion.current
+        const running = await invoke<RunningGameInfo[]>("get_running_games")
+        if (version !== runningVersion.current) return
+
+        // Games shown as running that the backend dropped: their process ended outside
+        // the app (Task Manager, crash), so Discord no longer sees them
+        const backendIds = new Set(running.map((game) => game.id))
+        runningGames.forEach((gameId) => {
+            if (backendIds.has(gameId)) return
+            const name = games.find((g) => g.id === gameId)?.name || gameId
+            notify(name, { key: "notifications.gameEnded.body" }).catch(console.error)
+        })
+
+        setRunningGames((prev) =>
+            prev.size === running.length && running.every((game) => prev.has(game.id))
+                ? prev
+                : new Set(running.map((game) => game.id))
+        )
+        setGameStartTimes((prev) =>
+            prev.size === running.length && running.every((game) => prev.get(game.id) === game.started_at)
+                ? prev
+                : new Map(running.map((game) => [game.id, game.started_at]))
+        )
+    })
+
     useEffect(() => {
         fetchGames().catch(console.error)
         fetchFavorites().catch(console.error)
+        syncRunningGames().catch(console.error)
     }, [])
+
+    const hasRunningGames = runningGames.size > 0
+    useEffect(() => {
+        if (!hasRunningGames) return
+        const interval = setInterval(() => syncRunningGames().catch(console.error), RUNNING_SYNC_INTERVAL_MS)
+        return () => clearInterval(interval)
+    }, [hasRunningGames])
 
     // Discord only rereads the Steam library list on startup
     const showDiscordRestartToast = (description: TextKey) => {
@@ -152,43 +252,42 @@ export default function GameLauncher() {
         registerSteamFavorites(games.filter((game) => favorites.has(game.id))).catch(console.error)
     }, [games, favorites])
 
-    useEffect(() => {
+    // Lowercased name, ID and aliases of every game, built once per list instead of on
+    // every search. A line break keeps a term from matching across two fields.
+    const searchIndex = useMemo(
+        () =>
+            games.map((game) => ({
+                text: [game.name, game.id, ...(game.aliases || [])].join("\n").toLowerCase(),
+                steamOnly: isSteamOnly(game),
+            })),
+        [games]
+    )
+
+    const filteredGames = useMemo(() => {
         const terms = debouncedQuery
             .toLowerCase()
             .split(",")
             .map((term) => term.trim())
             .filter(Boolean)
+        if (terms.length === 0 && !steamOnlyFilter) return games
 
-        setCurrentPage(1)
-
-        const baseGames = steamOnlyFilter ? games.filter(isSteamOnly) : games
-
-        if (terms.length === 0) {
-            setFilteredGames(baseGames)
-            return
-        }
-
-        const results = baseGames.filter((game) => {
-            const gameName = game.name.toLowerCase()
-            const gameId = game.id.toLowerCase()
-            const gameAliases = game.aliases?.map((alias) => alias.toLowerCase()) || []
-
-            return terms.some((term) => {
-                if (gameName.includes(term)) return true
-                if (gameId.includes(term)) return true
-                return gameAliases.some((alias) => alias.includes(term))
-            })
+        return games.filter((_, index) => {
+            const entry = searchIndex[index]
+            if (steamOnlyFilter && !entry.steamOnly) return false
+            return terms.length === 0 || terms.some((term) => entry.text.includes(term))
         })
+    }, [debouncedQuery, games, searchIndex, steamOnlyFilter])
 
-        setFilteredGames(results)
-    }, [debouncedQuery, games, steamOnlyFilter])
+    useEffect(() => {
+        setCurrentPage(1)
+    }, [debouncedQuery, steamOnlyFilter])
 
     const handleRefresh = () => {
         setSearchQuery("")
         fetchGames(true).catch(console.error)
     }
 
-    const handleStartGame = async (game: Game, selectedExecutable?: string, useSteam: boolean = false) => {
+    const handleStartGame = useStableCallback(async (game: Game, selectedExecutable?: string, useSteam: boolean = false) => {
         const steamAppIds = getSteamAppIds(game)
         if (!useSteam && (!game.executables || game.executables.length === 0)) {
             toast.error(t("toast.cannotStartGame.title"), {
@@ -210,8 +309,9 @@ export default function GameLauncher() {
                 hideWindow: getSettings().hideGameWindows,
             })
 
+            runningVersion.current++
             setRunningGames((prev) => new Set(prev).add(game.id))
-            setGameStartTimes((prev) => new Map(prev).set(game.id, Date.now()))
+            setGameStartTimes((prev) => new Map(prev).set(game.id, response.started_at))
             toast.success(t("toast.gameStarted.title"), {
                 description: t("toast.gameStarted.description", { name: game.name }),
             })
@@ -230,15 +330,16 @@ export default function GameLauncher() {
                 return next
             })
         }
-    }
+    })
 
-    const handleStopGame = async (gameId: string) => {
+    const handleStopGame = useStableCallback(async (gameId: string) => {
         const game = games.find((g) => g.id === gameId)
         setLoadingGames((prev) => new Set(prev).add(gameId))
 
         try {
             await invoke("stop_game", { gameId })
 
+            runningVersion.current++
             setRunningGames((prev) => {
                 const next = new Set(prev)
                 next.delete(gameId)
@@ -263,7 +364,7 @@ export default function GameLauncher() {
                 return next
             })
         }
-    }
+    })
 
     // Windows notification, plus an in-app message and a flashing taskbar icon in case
     // notifications are turned off (Focus assist, or disabled for the app)
@@ -286,7 +387,7 @@ export default function GameLauncher() {
     }
 
     // Quest timer end: notify, then stop the game and maybe close the app, once per run
-    const timerHandled = useRef<Set<string>>(new Set())
+    const timerHandled = useRef<Set<string>>(readTimerHandled())
     const handleTimerEnd = async (gameId: string) => {
         const current = getSettings()
         if (current.soundOnTimerEnd) {
@@ -303,7 +404,7 @@ export default function GameLauncher() {
         }
 
         await handleStopGame(gameId)
-        const stillRunning = await invoke<string[]>("get_running_games")
+        const stillRunning = await invoke<RunningGameInfo[]>("get_running_games")
         if (current.timerEndAction === "stopAndClose" && stillRunning.length === 0) {
             await closeApp(name, { key: "notifications.appClosed.timerEnd", values: { count: minutes } })
         } else if (current.notifyOnTimerEnd) {
@@ -319,6 +420,7 @@ export default function GameLauncher() {
                 const key = `${gameId}:${startTime}`
                 if (Date.now() - startTime < timerMs || timerHandled.current.has(key)) return
                 timerHandled.current.add(key)
+                saveTimerHandled(timerHandled.current)
                 handleTimerEnd(gameId).catch(console.error)
             })
         }, 5000)
@@ -341,7 +443,7 @@ export default function GameLauncher() {
         return () => clearInterval(interval)
     }, [settings.autoCloseAt, settings.autoCloseMinutes])
 
-    const handleToggleFavorite = async (gameId: string) => {
+    const handleToggleFavorite = useStableCallback(async (gameId: string) => {
         try {
             const isFavorite = await invoke<boolean>("toggle_favorite", { gameId })
             setFavorites((prev) => {
@@ -370,7 +472,7 @@ export default function GameLauncher() {
                 description: `${error}`,
             })
         }
-    }
+    })
 
     // Separate favorites and non-favorites from filtered games
     const { favoriteGames, nonFavoriteGames } = useMemo(() => {
@@ -389,8 +491,9 @@ export default function GameLauncher() {
     const goToPage = (page: number) => {
         const validPage = Math.max(1, Math.min(totalPages, page))
         setCurrentPage(validPage)
-        // Scroll to top of the game list
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        // Scroll to top of the game list. The list scrolls inside the ScrollArea, not
+        // the window (window.scrollTo did nothing)
+        mainRef.current?.closest("[data-slot=scroll-area-viewport]")?.scrollTo({ top: 0, behavior: "smooth" })
     }
 
     const getPageNumbers = () => {
@@ -413,14 +516,14 @@ export default function GameLauncher() {
     const runningGamesInfo = useMemo(() => {
         const map = new Map<string, { game: Game; isLoading: boolean; startTime: number }>()
         runningGames.forEach((gameId) => {
-            const game = games.find((g) => g.id === gameId)
-            if (game) {
-                map.set(gameId, {
-                    game,
-                    isLoading: loadingGames.has(gameId),
-                    startTime: gameStartTimes.get(gameId) || Date.now(),
-                })
-            }
+            // After a reload the list may have failed to load while the game still runs:
+            // keep it listed by ID so it can still be stopped
+            const game = games.find((g) => g.id === gameId) || { id: gameId, name: gameId, icon_hash: "" }
+            map.set(gameId, {
+                game,
+                isLoading: loadingGames.has(gameId),
+                startTime: gameStartTimes.get(gameId) || Date.now(),
+            })
         })
         return map
     }, [runningGames, loadingGames, games, gameStartTimes])
@@ -435,7 +538,7 @@ export default function GameLauncher() {
             {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
             <ScrollArea className="flex-1 mt-10">
-                <main className="mx-5 pb-5 overflow-hidden max-sm:mx-2 max-sm:pb-3">
+                <main ref={mainRef} className="mx-5 pb-5 overflow-hidden max-sm:mx-2 max-sm:pb-3">
                     <div className="container mx-auto px-4 py-6 max-w-4xl overflow-hidden max-sm:px-2 max-sm:py-4">
 
                     {/* Search Bar */}
@@ -451,24 +554,22 @@ export default function GameLauncher() {
                                 disabled={isLoading}
                             />
                         </div>
-                        <TooltipProvider delayDuration={200}>
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        variant={steamOnlyFilter ? "default" : "outline"}
-                                        size="icon"
-                                        onClick={() => setSteamOnlyFilter((value) => !value)}
-                                        disabled={isLoading}
-                                        aria-pressed={steamOnlyFilter}
-                                        aria-label={t("search.steamOnlyFilter")}
-                                        className={`shrink-0 max-sm:h-9 max-sm:w-9 ${steamOnlyFilter ? "" : "bg-background"}`}
-                                    >
-                                        <Filter className="h-4 w-4" />
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="bottom">{t("search.steamOnlyFilter")}</TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant={steamOnlyFilter ? "default" : "outline"}
+                                    size="icon"
+                                    onClick={() => setSteamOnlyFilter((value) => !value)}
+                                    disabled={isLoading}
+                                    aria-pressed={steamOnlyFilter}
+                                    aria-label={t("search.steamOnlyFilter")}
+                                    className={`shrink-0 max-sm:h-9 max-sm:w-9 ${steamOnlyFilter ? "" : "bg-background"}`}
+                                >
+                                    <Filter className="h-4 w-4" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">{t("search.steamOnlyFilter")}</TooltipContent>
+                        </Tooltip>
                         <Button variant="outline" onClick={handleRefresh} disabled={isLoading || isRefreshing} className="bg-background whitespace-nowrap max-sm:h-9 max-sm:px-2 max-sm:text-xs">
                             {isRefreshing ? (
                                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />

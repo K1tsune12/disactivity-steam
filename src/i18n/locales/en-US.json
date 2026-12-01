@@ -55,6 +55,11 @@
       "title": "Loaded from cache",
       "description": "Loaded {{count}} games from cache."
     },
+    "offline": {
+      "title": "Using the saved list",
+      "description": "Could not download the list from Discord ({{error}}). Using the saved list of {{count}} games from {{date}}. Click Refresh to try again.",
+      "refreshFailed": "Could not refresh, the current list stays. ({{error}})"
+    },
     "error": {
       "title": "Error",
       "fetchFailed": "Failed to fetch games: {{error}}"
@@ -212,6 +217,9 @@
     }
   },
   "notifications": {
+    "gameEnded": {
+      "body": "The fake game was closed outside Disactivity, so the Discord activity stopped."
+    },
     "timerEnd": {
       "body": "The {{count}} minute timer finished.",
       "stopped": "The {{count}} minute timer finished and the game was stopped."

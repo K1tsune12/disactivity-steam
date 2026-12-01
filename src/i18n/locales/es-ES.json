@@ -55,6 +55,11 @@
       "title": "Cargado desde caché",
       "description": "Se cargaron {{count}} juegos desde la caché."
     },
+    "offline": {
+      "title": "Usando la lista guardada",
+      "description": "No se pudo descargar la lista de Discord ({{error}}). Usando la lista guardada de {{count}} juegos, del {{date}}. Pulsa Actualizar para intentarlo de nuevo.",
+      "refreshFailed": "No se pudo actualizar, la lista actual se mantiene. ({{error}})"
+    },
     "error": {
       "title": "Error",
       "fetchFailed": "Error al obtener juegos: {{error}}"
@@ -212,6 +217,9 @@
     }
   },
   "notifications": {
+    "gameEnded": {
+      "body": "El juego falso se cerró fuera de Disactivity, así que la actividad en Discord se detuvo."
+    },
     "timerEnd": {
       "body": "El temporizador de {{count}} minutos terminó.",
       "stopped": "El temporizador de {{count}} minutos terminó y el juego se detuvo."
