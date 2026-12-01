@@ -1,10 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2 } from "lucide-react"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSettings } from "@/lib/settings"
 import {
     DropdownMenu,
@@ -78,7 +78,9 @@ function formatElapsedTime(ms: number): string {
     return `${pad(minutes)}:${pad(seconds)}`
 }
 
-export function GameCard({ game, isRunning, isLoading, isFavorite, startTime, onStart, onStop, onToggleFavorite }: GameCardProps) {
+// Memoized: the app re-renders on every key typed in the search and every game start or
+// stop, and only the cards whose own props changed need to follow
+export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, onStart, onStop, onToggleFavorite }: GameCardProps) {
     const { t } = useTranslation()
     const [elapsed, setElapsed] = useState(0)
 
@@ -142,49 +144,45 @@ export function GameCard({ game, isRunning, isLoading, isFavorite, startTime, on
                 <div className="flex items-center gap-2 min-w-0">
                     <h3 className="font-medium text-foreground truncate min-w-0 max-sm:text-sm">{game.name}</h3>
                     {steamOnly && (
-                        <TooltipProvider delayDuration={200}>
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <span className="text-xs px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-500 font-medium whitespace-nowrap shrink-0 cursor-help max-sm:text-[10px] max-sm:px-1">
-                                        Steam
-                                    </span>
-                                </TooltipTrigger>
-                                <TooltipContent side="top" className="max-w-xs">
-                                    {t("gameCard.steamOnly")}
-                                </TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="text-xs px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-500 font-medium whitespace-nowrap shrink-0 cursor-help max-sm:text-[10px] max-sm:px-1">
+                                    Steam
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="max-w-xs">
+                                {t("gameCard.steamOnly")}
+                            </TooltipContent>
+                        </Tooltip>
                     )}
                     {isRunning && (
                         <span className="text-xs px-1.5 py-0.5 rounded bg-green-500/20 text-green-500 font-medium whitespace-nowrap shrink-0 max-sm:text-[10px] max-sm:px-1">
                             {formatElapsedTime(elapsed)}
                         </span>
                     )}
-                    <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Info className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help shrink-0" />
-                            </TooltipTrigger>
-                            <TooltipContent side="top" className="max-w-xs">
-                                <div className="space-y-1">
-                                    <p className="font-semibold">{game.name}</p>
-                                    <p className="text-xs text-muted-foreground">{t("gameCard.id")}: {game.id}</p>
-                                    {game.executables && game.executables.length > 0 && (
-                                        <div className="text-xs">
-                                            <p className="font-medium">{t("gameCard.executables")}:</p>
-                                            <ul className="list-disc list-inside max-h-32 overflow-y-auto">
-                                                {game.executables.map((exe, idx) => (
-                                                    <li key={idx} className="text-muted-foreground truncate">
-                                                        {exe.name} {exe.os && <span className="opacity-70">({exe.os})</span>}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    )}
-                                </div>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Info className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help shrink-0" />
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-xs">
+                            <div className="space-y-1">
+                                <p className="font-semibold">{game.name}</p>
+                                <p className="text-xs text-muted-foreground">{t("gameCard.id")}: {game.id}</p>
+                                {game.executables && game.executables.length > 0 && (
+                                    <div className="text-xs">
+                                        <p className="font-medium">{t("gameCard.executables")}:</p>
+                                        <ul className="list-disc list-inside max-h-32 overflow-y-auto">
+                                            {game.executables.map((exe, idx) => (
+                                                <li key={idx} className="text-muted-foreground truncate">
+                                                    {exe.name} {exe.os && <span className="opacity-70">({exe.os})</span>}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+                        </TooltipContent>
+                    </Tooltip>
                 </div>
                 <span className="block truncate max-w-full text-xs text-muted-foreground font-mono max-sm:text-[10px]">{t("gameCard.id")}: {game.id}</span>
                 {isRunning && settings.questTimerEnabled && (
@@ -204,29 +202,27 @@ export function GameCard({ game, isRunning, isLoading, isFavorite, startTime, on
                 )}
             </div>
 
-            <TooltipProvider delayDuration={200}>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            size="icon"
-                            variant="ghost"
-                            className="shrink-0 h-8 w-8 max-sm:h-7 max-sm:w-7"
-                            onClick={() => onToggleFavorite(game.id)}
-                        >
-                            <Star
-                                className={`h-4 w-4 transition-colors ${
-                                    isFavorite 
-                                        ? "fill-yellow-500 text-yellow-500" 
-                                        : "text-muted-foreground hover:text-yellow-500"
-                                }`}
-                            />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                        {isFavorite ? t("favorites.remove") : t("favorites.add")}
-                    </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <Button
+                        size="icon"
+                        variant="ghost"
+                        className="shrink-0 h-8 w-8 max-sm:h-7 max-sm:w-7"
+                        onClick={() => onToggleFavorite(game.id)}
+                    >
+                        <Star
+                            className={`h-4 w-4 transition-colors ${
+                                isFavorite 
+                                    ? "fill-yellow-500 text-yellow-500" 
+                                    : "text-muted-foreground hover:text-yellow-500"
+                            }`}
+                        />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                    {isFavorite ? t("favorites.remove") : t("favorites.add")}
+                </TooltipContent>
+            </Tooltip>
 
             <div className="flex shrink-0">
                 <Button
@@ -282,4 +278,4 @@ export function GameCard({ game, isRunning, isLoading, isFavorite, startTime, on
             </div>
         </div>
     )
-}
+})

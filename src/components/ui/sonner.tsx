@@ -10,6 +10,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme}
       className="toaster group"
+      // Some messages stay open until dismissed (timer end, Discord restart), and a
+      // swipe is not obvious with a mouse
+      closeButton
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -33,6 +36,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          // Close button on the top right corner (Sonner puts it on the left)
+          "--toast-close-button-start": "unset",
+          "--toast-close-button-end": "0",
+          "--toast-close-button-transform": "translate(35%, -35%)",
         } as React.CSSProperties
       }
       toastOptions={{

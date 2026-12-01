@@ -18,14 +18,13 @@ function TooltipProvider({
   )
 }
 
+// Uses the app-wide TooltipProvider in main.tsx. The shadcn default wrapped every tooltip
+// in its own provider (one per tooltip, ~3 per game card, and its 0 delay overrode the
+// 200 ms the app asked for)
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return (
-    <TooltipProvider>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
-  )
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
 }
 
 function TooltipTrigger({

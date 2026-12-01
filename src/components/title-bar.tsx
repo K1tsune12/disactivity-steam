@@ -20,7 +20,7 @@ import { relaunch } from "@tauri-apps/plugin-process"
 import { check, Update } from "@tauri-apps/plugin-updater"
 import { Button } from "@/components/ui/button.tsx"
 import { toast } from "sonner"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -365,24 +365,22 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
                 )}
 
                 {showUpdateButton && (
-                    <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant="secondary"
-                                    size="icon"
-                                    onClick={handleUpdateButtonClick}
-                                    className="h-8 w-8 max-sm:h-7 max-sm:w-7"
-                                    disabled={updateState === "checking" || updateState === "downloading"}
-                                >
-                                    {getUpdateButtonContent()}
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">
-                                {getUpdateTooltip()}
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                variant="secondary"
+                                size="icon"
+                                onClick={handleUpdateButtonClick}
+                                className="h-8 w-8 max-sm:h-7 max-sm:w-7"
+                                disabled={updateState === "checking" || updateState === "downloading"}
+                            >
+                                {getUpdateButtonContent()}
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">
+                            {getUpdateTooltip()}
+                        </TooltipContent>
+                    </Tooltip>
                 )}
 
                 <Button
