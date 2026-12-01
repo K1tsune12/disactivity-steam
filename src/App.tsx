@@ -32,7 +32,8 @@ import {
 interface FetchGamesResponse {
     games: Game[]
     from_cache: boolean
-    /** Why the download failed, when an expired cache from `cached_at` was used instead */
+    /** Why the download failed (a short code, see describeFetchError), when an expired
+     *  cache from `cached_at` was used instead */
     fetch_error: string | null
     cached_at: string | null
 }
@@ -105,6 +106,16 @@ export default function GameLauncher() {
     const mainRef = useRef<HTMLElement>(null)
     const ITEMS_PER_PAGE = 50
 
+    // fetch_games reports download failures as short codes (fetch_error_code in lib.rs)
+    const describeFetchError = (error: unknown): string => {
+        const code = String(error)
+        if (code === "network") return t("toast.fetchError.network")
+        if (code === "timeout") return t("toast.fetchError.timeout")
+        if (code === "parse") return t("toast.fetchError.parse")
+        if (code.startsWith("status:")) return t("toast.fetchError.status", { status: code.slice("status:".length) })
+        return code
+    }
+
     const fetchGames = async (forceRefresh: boolean = false) => {
         try {
             if (forceRefresh) {
@@ -129,7 +140,7 @@ export default function GameLauncher() {
                     description: t("toast.offline.description", {
                         count: response.games.length,
                         date,
-                        error: response.fetch_error,
+                        error: describeFetchError(response.fetch_error),
                     }),
                     duration: 10000,
                 })
@@ -142,12 +153,12 @@ export default function GameLauncher() {
             if (forceRefresh && games.length > 0) {
                 // The list on screen stays; say so instead of a bare error
                 toast.warning(t("toast.error.title"), {
-                    description: t("toast.offline.refreshFailed", { error }),
+                    description: t("toast.offline.refreshFailed", { error: describeFetchError(error) }),
                     duration: 10000,
                 })
             } else {
                 toast.error(t("toast.error.title"), {
-                    description: t("toast.error.fetchFailed", { error }),
+                    description: t("toast.error.fetchFailed", { error: describeFetchError(error) }),
                 })
             }
         } finally {

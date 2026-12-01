@@ -68,6 +68,12 @@
       "title": "Erro",
       "fetchFailed": "Não foi possível buscar os jogos: {{error}}"
     },
+    "fetchError": {
+      "network": "sem conexão",
+      "timeout": "o Discord demorou para responder",
+      "parse": "resposta inválida do Discord",
+      "status": "o Discord respondeu com erro {{status}}"
+    },
     "cannotStartGame": {
       "title": "Não é possível iniciar o jogo",
       "noExecutables": "Este jogo não tem executáveis definidos."

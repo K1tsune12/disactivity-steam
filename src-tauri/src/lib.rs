@@ -205,6 +205,22 @@ fn write_favorites(favorites: &HashSet<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Short reason for a failed list download: "network", "timeout", "parse" or
+/// "status:<code>". The frontend turns it into a sentence (describeFetchError in
+/// App.tsx); the full reqwest error only goes to the log.
+fn fetch_error_code(e: reqwest::Error) -> String {
+    eprintln!("Warning: games list download failed: {}", e);
+    if e.is_timeout() {
+        "timeout".to_string()
+    } else if e.is_decode() {
+        "parse".to_string()
+    } else if let Some(status) = e.status() {
+        format!("status:{}", status.as_u16())
+    } else {
+        "network".to_string()
+    }
+}
+
 async fn fetch_from_api() -> Result<Vec<Game>, String> {
     // Without timeouts a stalled connection leaves the app on the loading screen forever.
     // Not a total timeout: the list is several MB and a slow link still gets it.
@@ -218,16 +234,17 @@ async fn fetch_from_api() -> Result<Vec<Game>, String> {
         .header("User-Agent", "DisactivitySteam/1.0.0")
         .send()
         .await
-        .map_err(|e| format!("Failed to fetch games: {}", e))?;
+        .map_err(fetch_error_code)?;
 
     if !response_games.status().is_success() {
-        return Err(format!("API returned status: {}", response_games.status()));
+        eprintln!("Warning: games list download failed: {}", response_games.status());
+        return Err(format!("status:{}", response_games.status().as_u16()));
     }
 
     let mut games: Vec<Game> = response_games
         .json()
         .await
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(fetch_error_code)?;
 
     // Non-games are optional: a failure here must not discard the games list
     match fetch_non_games(&client).await {
@@ -281,7 +298,6 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
         Err(e) => {
             if !force_refresh {
                 if let Some(cache) = read_cache() {
-                    eprintln!("Warning: {}", e);
                     return Ok(FetchGamesResponse {
                         games: cache.games,
                         from_cache: true,

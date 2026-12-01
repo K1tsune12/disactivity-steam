@@ -64,6 +64,12 @@
       "title": "Error",
       "fetchFailed": "Failed to fetch games: {{error}}"
     },
+    "fetchError": {
+      "network": "no connection",
+      "timeout": "Discord took too long to answer",
+      "parse": "invalid answer from Discord",
+      "status": "Discord answered with error {{status}}"
+    },
     "cannotStartGame": {
       "title": "Cannot start game",
       "noExecutables": "This game has no executables defined."
