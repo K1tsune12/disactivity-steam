@@ -43,7 +43,8 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 📌 **System tray**: tray icon, with an option to close to the tray instead of quitting
 - 🔄 **Automatic updates**: the installed app updates itself from this repository's releases
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
-- 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app, and leftovers from a crash are removed on the next launch
+- 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
+- 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app, and leftovers from a crash (including fake games still running) are removed on the next launch
 - 🌐 **Languages**: Portuguese (Brazil), English and Spanish, chosen in Settings or taken from the system
 
 ## 📸 Screenshots
