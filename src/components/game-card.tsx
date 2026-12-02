@@ -2,7 +2,8 @@
 
 import { useState, useEffect, memo } from "react"
 import { useTranslation } from "react-i18next"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSettings } from "@/lib/settings"
@@ -254,57 +255,71 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                 </TooltipContent>
             </Tooltip>
 
-            <div className="flex shrink-0">
-                <Button
-                    size="sm"
-                    onClick={handleClick}
-                    className={`shrink-0 max-sm:h-8 max-sm:px-2 ${!isRunning && hasRunOptions ? "rounded-r-none" : ""}`}
-                    variant={isRunning ? "destructive" : "default"}
-                    disabled={isLoading}
-                >
-                    {isLoading ? (
-                        <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                    ) : isRunning ? (
-                        <Square className="h-4 w-4 mr-1.5" />
-                    ) : (
+            <div className="grid shrink-0">
+                {/* Invisible copy of the Start button with its options menu, in the same grid
+                    cell: every card's button takes its width, with or without the menu, so
+                    the buttons and stars line up */}
+                <div aria-hidden="true" className="invisible flex [grid-area:1/1]">
+                    <span className={cn(buttonVariants({ size: "sm" }), "rounded-r-none max-sm:h-8 max-sm:px-2")}>
                         <Play className="h-4 w-4 mr-1.5" />
+                        <span className="max-[420px]:hidden">{t("actions.run")}</span>
+                    </span>
+                    <span className={cn(buttonVariants({ size: "sm" }), "rounded-l-none border-l px-1.5 max-sm:h-8")}>
+                        <ChevronDown className="h-4 w-4" />
+                    </span>
+                </div>
+                <div className="flex [grid-area:1/1]">
+                    <Button
+                        size="sm"
+                        onClick={handleClick}
+                        className={`flex-1 max-sm:h-8 max-sm:px-2 ${!isRunning && hasRunOptions ? "rounded-r-none" : ""}`}
+                        variant={isRunning ? "destructive" : "default"}
+                        disabled={isLoading}
+                    >
+                        {isLoading ? (
+                            <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                        ) : isRunning ? (
+                            <Square className="h-4 w-4 mr-1.5" />
+                        ) : (
+                            <Play className="h-4 w-4 mr-1.5" />
+                        )}
+                        <span className="max-[420px]:hidden">{isRunning ? t("actions.stop") : t("actions.run")}</span>
+                    </Button>
+                    {!isRunning && hasRunOptions && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    size="sm"
+                                    variant="default"
+                                    className="rounded-l-none border-l border-l-primary-foreground/20 px-1.5 max-sm:h-8"
+                                    disabled={isLoading}
+                                >
+                                    <ChevronDown className="h-4 w-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="max-h-60 overflow-y-auto">
+                                {win32Executables.map((exe, idx) => (
+                                    <DropdownMenuItem
+                                        key={idx}
+                                        onClick={() => onStart(game, exe.name)}
+                                        className="text-xs font-mono cursor-pointer"
+                                    >
+                                        {exe.name}
+                                    </DropdownMenuItem>
+                                ))}
+                                {hasSteam && (
+                                    <DropdownMenuItem
+                                        onClick={() => onStart(game, undefined, true)}
+                                        className="text-xs cursor-pointer"
+                                    >
+                                        <Gamepad2 className="h-4 w-4 mr-1.5" />
+                                        {t("gameCard.runViaSteam")}
+                                    </DropdownMenuItem>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
-                    <span className="max-[420px]:hidden">{isRunning ? t("actions.stop") : t("actions.run")}</span>
-                </Button>
-                {!isRunning && hasRunOptions && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                size="sm"
-                                variant="default"
-                                className="rounded-l-none border-l border-l-primary-foreground/20 px-1.5 max-sm:h-8"
-                                disabled={isLoading}
-                            >
-                                <ChevronDown className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="max-h-60 overflow-y-auto">
-                            {win32Executables.map((exe, idx) => (
-                                <DropdownMenuItem
-                                    key={idx}
-                                    onClick={() => onStart(game, exe.name)}
-                                    className="text-xs font-mono cursor-pointer"
-                                >
-                                    {exe.name}
-                                </DropdownMenuItem>
-                            ))}
-                            {hasSteam && (
-                                <DropdownMenuItem
-                                    onClick={() => onStart(game, undefined, true)}
-                                    className="text-xs cursor-pointer"
-                                >
-                                    <Gamepad2 className="h-4 w-4 mr-1.5" />
-                                    {t("gameCard.runViaSteam")}
-                                </DropdownMenuItem>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )}
+                </div>
             </div>
         </div>
     )
