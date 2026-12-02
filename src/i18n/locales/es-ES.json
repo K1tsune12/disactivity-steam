@@ -320,7 +320,7 @@
       "nothingStarted": "No se pudo iniciar ningún juego de la lista.",
       "loginNoGames": "La cola no empezó porque la lista de juegos no se cargó. Revisa la conexión e inicia la cola desde la app.",
       "loginEmptyList": "La cola no empezó porque la lista elegida está vacía. Agrega juegos a ella en la app.",
-      "stopFailed": "No se pudo cerrar {{name}} al final de su turno. Ciérralo con su botón Detener e inicia la cola de nuevo."
+      "stopFailed": "No se pudo cerrar {{name}} al final de su turno, así que la cola se detuvo. Cierra el juego con el Administrador de tareas. Al iniciar la cola de nuevo, empieza desde el primer juego."
     }
   },
   "tray": {

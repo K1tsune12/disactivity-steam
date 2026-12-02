@@ -1060,11 +1060,12 @@ fn repair_autostart_path() {
     }
 }
 
-/// True only for the launch made by Windows at sign-in, so the window can start the queue
-/// if asked to
+/// Whether this run was launched by Windows at sign-in, answered once: the window starts
+/// the queue then if asked to, and a page reload later doesn't start it again
 #[tauri::command]
 fn launched_at_login() -> bool {
-    launched_by_autostart()
+    static ANSWERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    launched_by_autostart() && !ANSWERED.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Hides the window again after a sign-in launch (a restored maximized state shows it),

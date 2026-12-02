@@ -133,11 +133,12 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                     }
                     try {
                         startedAt = (await latest.current.refreshRunning()).get(game.id)
+                        alreadyRunning = startedAt !== undefined
                     } catch {
-                        startedAt = isRunning(game.id) ? latest.current.gameStartTimes.get(game.id) : undefined
+                        alreadyRunning = isRunning(game.id)
+                        startedAt = alreadyRunning ? latest.current.gameStartTimes.get(game.id) : undefined
                     }
                     if (token.current !== myToken) return
-                    alreadyRunning = startedAt !== undefined || isRunning(game.id)
                 }
                 if (resumed && !alreadyRunning) {
                     await sleep(RESUME_START_WAIT_MS)
@@ -318,7 +319,11 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             exclusive(async () => {
                 const current = getQueue().run
                 if (!current) return
-                if (current.phase === "playing") await endTurn(current, token.current, true)
+                if (current.phase === "playing" && current.stopAttempts) {
+                    // Its game couldn't be stopped and the retry is pending: count only those
+                    // spaced tries, and let the retry skip the break
+                    setQueueRun({ ...current, skipBreak: true })
+                } else if (current.phase === "playing") await endTurn(current, token.current, true)
                 else if (current.phase === "break") {
                     await beginFrom(current.listId, nextQueueIndex(current), current.played, token.current)
                 }
