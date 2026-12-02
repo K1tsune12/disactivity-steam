@@ -97,25 +97,13 @@
     "failedToUpdateFavorites": {
       "title": "Failed to update favorites"
     },
-    "updateAvailable": {
-      "title": "Update available!",
-      "description": "Version {{version}} is available. Click the update button to install it."
-    },
     "updateDownloading": {
       "title": "Downloading update...",
       "description": "Downloading version {{version}} ({{progress}}%)"
     },
-    "updateReady": {
-      "title": "Update ready",
-      "description": "Version {{version}} has been downloaded. Restart to apply."
-    },
     "updateInstalling": {
       "title": "Installing update...",
       "description": "Please wait while the update is being installed."
-    },
-    "updateError": {
-      "title": "Update error",
-      "description": "Failed to update: {{error}}"
     },
     "updateNoUpdates": {
       "title": "No updates available",
@@ -134,11 +122,6 @@
   "theme": {
     "light": "Light",
     "dark": "Dark"
-  },
-  "updater": {
-    "tooltip": "Update available - click to install",
-    "downloading": "Downloading...",
-    "restart": "Restart to update"
   },
   "taskManager": {
     "title": "Running Games",
@@ -234,6 +217,30 @@
       "title": "Disactivity closed",
       "timerEnd": "The {{count}} minute timer finished. No other game was running, so Disactivity was closed.",
       "scheduled": "The {{count}} minute schedule ended."
+    }
+  },
+  "updates": {
+    "title": "Updates",
+    "checkOnStart": "Check for updates on startup",
+    "checkOnStartHint": "Tells you when a new version is out. You choose whether to update right away.",
+    "installed": "Installed version: {{version}}",
+    "check": "Check for updates",
+    "checking": "Checking for updates...",
+    "upToDate": "You have the latest version.",
+    "available": "Version {{version}} is available.",
+    "install": "Update to {{version}} and restart",
+    "installing": "Downloading version {{version}}... {{progress}}%",
+    "checkFailed": "Could not check for updates. Check your connection and try again.",
+    "installFailed": "Could not update: {{error}}",
+    "prompt": {
+      "title": "Version {{version}} available",
+      "description": "Update now? Disactivity will restart and running games will stop.",
+      "confirm": "Update and restart",
+      "cancel": "Not now"
+    },
+    "tooltip": {
+      "available": "Version {{version}} available, click to update",
+      "failed": "The update failed, click to try again"
     }
   }
 }

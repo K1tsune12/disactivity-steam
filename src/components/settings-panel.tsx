@@ -3,17 +3,21 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import {
     AppWindow,
+    ArrowDownToLine,
     ArrowLeft,
     FolderOpen,
+    Loader2,
     Moon,
     Play,
     Plus,
     Power,
+    RefreshCw,
     Settings,
     Sun,
     Timer,
     X,
 } from "lucide-react"
+import { getVersion } from "@tauri-apps/api/app"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +35,7 @@ import {
 } from "@/lib/settings"
 import { SOUND_PRESETS, findSoundPreset, pickSoundFile, playSound, soundFileName } from "@/lib/sound"
 import { setTheme, setTranslucency, useTheme, useTranslucency, type Translucency } from "@/lib/theme"
+import { checkForUpdate, installUpdate, useUpdateStatus } from "@/lib/updater"
 import { cn } from "@/lib/utils"
 
 type SupportedLanguage = "pt-BR" | "en-US" | "es-ES"
@@ -165,6 +170,81 @@ function MinutesField({ value, onChange, onSubmit, placeholder, buttonLabel, but
                 {buttonLabel}
             </Button>
         </div>
+    )
+}
+
+/** Installed version, the on/off switch for the startup check, and a button that
+ *  follows the update state: check, install and restart, progress, try again */
+function UpdatesSection() {
+    const { t } = useTranslation()
+    const settings = useSettings()
+    const update = useUpdateStatus()
+    const [version, setVersion] = useState("")
+
+    useEffect(() => {
+        getVersion().then(setVersion).catch(console.error)
+    }, [])
+
+    const statusText = (() => {
+        switch (update.kind) {
+            case "upToDate":
+                return t("updates.upToDate")
+            case "available":
+                return t("updates.available", { version: update.version })
+            case "installing":
+                return t("updates.installing", { version: update.version, progress: update.progress })
+            case "checkFailed":
+                return t("updates.checkFailed")
+            case "installFailed":
+                return t("updates.installFailed", { error: update.error })
+            default:
+                return ""
+        }
+    })()
+
+    return (
+        <Section title={t("updates.title")}>
+            <SwitchRow
+                label={t("updates.checkOnStart")}
+                description={t("updates.checkOnStartHint")}
+                checked={settings.checkUpdatesOnStart}
+                onCheckedChange={(checked) => setSettings({ checkUpdatesOnStart: checked })}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 text-xs">
+                    {version && <p className="text-muted-foreground">{t("updates.installed", { version })}</p>}
+                    {statusText && (
+                        <p className={cn(
+                            "text-foreground",
+                            (update.kind === "checkFailed" || update.kind === "installFailed") && "text-destructive"
+                        )}>
+                            {statusText}
+                        </p>
+                    )}
+                </div>
+                {update.kind === "available" ? (
+                    <Button size="sm" className="gap-1.5" onClick={() => void installUpdate()}>
+                        <ArrowDownToLine className="h-4 w-4" />
+                        {t("updates.install", { version: update.version })}
+                    </Button>
+                ) : (
+                    <Button
+                        size="sm"
+                        variant="secondary"
+                        className="gap-1.5"
+                        disabled={update.kind === "checking" || update.kind === "installing"}
+                        onClick={() => void checkForUpdate()}
+                    >
+                        {update.kind === "checking" || update.kind === "installing" ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                            <RefreshCw className="h-4 w-4" />
+                        )}
+                        {update.kind === "checking" ? t("updates.checking") : t("updates.check")}
+                    </Button>
+                )}
+            </div>
+        </Section>
     )
 }
 
@@ -303,6 +383,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                                     }))}
                                 />
                             </Section>
+                            <UpdatesSection />
                         </TabsContent>
 
                         <TabsContent value="timer" className="space-y-3">

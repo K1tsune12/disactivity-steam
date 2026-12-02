@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useEffect, useState, useRef } from "react"
+import React, { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
     Minus,
@@ -16,10 +16,7 @@ import {
 } from "lucide-react"
 
 import { getCurrentWindow } from "@tauri-apps/api/window"
-import { relaunch } from "@tauri-apps/plugin-process"
-import { check, Update } from "@tauri-apps/plugin-updater"
 import { Button } from "@/components/ui/button.tsx"
-import { toast } from "sonner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
     DropdownMenu,
@@ -31,8 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Game } from "@/components/game-card"
 import { getSettings, useSettings } from "@/lib/settings"
-
-type UpdateState = "idle" | "checking" | "available" | "downloading" | "ready" | "error"
+import { checkForUpdate, showUpdatePrompt, useUpdateStatus } from "@/lib/updater"
 
 interface RunningGameInfo {
     game: Game
@@ -60,11 +56,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
         return () => clearInterval(interval)
     }, [runningGames.size])
 
-    const [updateState, setUpdateState] = useState<UpdateState>("idle")
-    const [updateVersion, setUpdateVersion] = useState<string>("")
-    const [downloadProgress, setDownloadProgress] = useState(0)
-    const updateRef = useRef<Update | null>(null)
-    const pendingUpdateRef = useRef<boolean>(false)
+    const update = useUpdateStatus()
 
     const handleMinimize = async () => {
         const window = getCurrentWindow()
@@ -82,14 +74,6 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
     }
 
     const handleClose = async () => {
-        // If there's a pending update, install it silently before closing
-        if (pendingUpdateRef.current && updateRef.current) {
-            try {
-                await updateRef.current.install()
-            } catch (error) {
-                console.error("Failed to install update on close:", error)
-            }
-        }
         const window = getCurrentWindow()
         if (getSettings().closeToTray) {
             await window.hide()
@@ -99,149 +83,62 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
     }
 
     useEffect(() => {
-        // Check for updates on boot (releases of this fork, see tauri.conf.json)
-        checkForUpdates().catch(console.error)
+        // Once when the app opens, if enabled in Settings (Updates). It only asks: the
+        // update is installed when the user accepts.
+        if (!getSettings().checkUpdatesOnStart) return
+        checkForUpdate({ silent: true }).then((version) => {
+            if (version) showUpdatePrompt(version)
+        })
     }, [])
 
-    const checkForUpdates = async () => {
-        setUpdateState("checking")
-
-        try {
-            const update = await check()
-
-            if (update) {
-                updateRef.current = update
-                setUpdateVersion(update.version)
-                setUpdateState("available")
-
-                toast(t("toast.updateAvailable.title"), {
-                    description: t("toast.updateAvailable.description", { version: update.version }),
-                })
-            } else {
-                setUpdateState("idle")
-            }
-        } catch (error) {
-            console.error("Update check failed:", error)
-            setUpdateState("idle")
-            // Don't show error toast on boot - just silently fail
-        }
-    }
-
-    const downloadAndInstallUpdate = async () => {
-        if (!updateRef.current) return
-
-        setUpdateState("downloading")
-        setDownloadProgress(0)
-
-        try {
-            let downloaded = 0
-            let contentLength = 0
-
-            await updateRef.current.downloadAndInstall((event) => {
-                switch (event.event) {
-                    case "Started":
-                        contentLength = event.data.contentLength || 0
-                        break
-                    case "Progress":
-                        downloaded += event.data.chunkLength
-                        if (contentLength > 0) {
-                            const progress = Math.round((downloaded / contentLength) * 100)
-                            setDownloadProgress(progress)
-                        }
-                        break
-                    case "Finished":
-                        setDownloadProgress(100)
-                        break
-                }
-            })
-
-            setUpdateState("ready")
-            pendingUpdateRef.current = true
-
-            toast.success(t("toast.updateReady.title"), {
-                description: t("toast.updateReady.description", { version: updateVersion }),
-                action: {
-                    label: t("updater.restart"),
-                    onClick: () => restartApp(),
-                },
-                duration: 10000,
-            })
-        } catch (error) {
-            console.error("Download failed:", error)
-            setUpdateState("error")
-            toast.error(t("toast.updateError.title"), {
-                description: t("toast.updateError.description", { error: String(error) }),
-            })
-        }
-    }
-
-    const restartApp = async () => {
-        try {
-            await relaunch()
-        } catch (error) {
-            console.error("Relaunch failed:", error)
-            toast.error(t("toast.updateError.title"), {
-                description: t("toast.updateError.description", { error: String(error) }),
-            })
-        }
-    }
-
     const handleUpdateButtonClick = () => {
-        switch (updateState) {
-            case "available":
-                downloadAndInstallUpdate().catch(console.error)
-                break
-            case "ready":
-                restartApp().catch(console.error)
-                break
-            case "error":
-                checkForUpdates().catch(console.error)
-                break
+        if (update.kind === "available") {
+            showUpdatePrompt(update.version)
+        } else if (update.kind === "installFailed") {
+            checkForUpdate().then((version) => {
+                if (version) showUpdatePrompt(version)
+            })
         }
     }
 
     const getUpdateButtonContent = () => {
-        switch (updateState) {
+        switch (update.kind) {
             case "checking":
                 return <Loader2 className="h-5 w-5 animate-spin" />
             case "available":
                 return <ArrowDownToLine className="h-5 w-5 text-green-400" />
-            case "downloading":
+            case "installing":
                 return (
                     <div className="relative h-5 w-5">
                         <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
                         <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold">
-                            {downloadProgress}
+                            {update.progress}
                         </span>
                     </div>
                 )
-            case "ready":
-                return <RotateCw className="h-5 w-5 text-green-400" />
-            case "error":
-                return <ArrowDownToLine className="h-5 w-5 text-red-400" />
+            case "installFailed":
+                return <RotateCw className="h-5 w-5 text-red-400" />
             default:
                 return null
         }
     }
 
     const getUpdateTooltip = () => {
-        switch (updateState) {
+        switch (update.kind) {
             case "checking":
-                return t("toast.updateAvailable.title")
+                return t("updates.checking")
             case "available":
-                return t("updater.tooltip")
-            case "downloading":
-                return `${t("updater.downloading")} ${downloadProgress}%`
-            case "ready":
-                return t("updater.restart")
-            case "error":
-                return t("toast.updateError.title")
+                return t("updates.tooltip.available", { version: update.version })
+            case "installing":
+                return t("updates.installing", { version: update.version, progress: update.progress })
+            case "installFailed":
+                return t("updates.tooltip.failed")
             default:
                 return ""
         }
     }
 
-    const showUpdateButton = updateState !== "idle"
+    const showUpdateButton = ["checking", "available", "installing", "installFailed"].includes(update.kind)
     const runningGamesArray = Array.from(runningGames.values())
     const runningCount = runningGamesArray.length
 
@@ -372,7 +269,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
                                 size="icon"
                                 onClick={handleUpdateButtonClick}
                                 className="h-8 w-8 max-sm:h-7 max-sm:w-7"
-                                disabled={updateState === "checking" || updateState === "downloading"}
+                                disabled={update.kind === "checking" || update.kind === "installing"}
                             >
                                 {getUpdateButtonContent()}
                             </Button>

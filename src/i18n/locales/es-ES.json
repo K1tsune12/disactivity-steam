@@ -97,25 +97,13 @@
     "failedToUpdateFavorites": {
       "title": "Error al actualizar favoritos"
     },
-    "updateAvailable": {
-      "title": "¡Actualización disponible!",
-      "description": "La versión {{version}} está disponible. Haz clic en el botón de actualización para instalarla."
-    },
     "updateDownloading": {
       "title": "Descargando actualización...",
       "description": "Descargando versión {{version}} ({{progress}}%)"
     },
-    "updateReady": {
-      "title": "Actualización lista",
-      "description": "La versión {{version}} ha sido descargada. Reinicia para aplicar."
-    },
     "updateInstalling": {
       "title": "Instalando actualización...",
       "description": "Por favor espera mientras se instala la actualización."
-    },
-    "updateError": {
-      "title": "Error de actualización",
-      "description": "Error al actualizar: {{error}}"
     },
     "updateNoUpdates": {
       "title": "Sin actualizaciones",
@@ -134,11 +122,6 @@
   "theme": {
     "light": "Claro",
     "dark": "Oscuro"
-  },
-  "updater": {
-    "tooltip": "Actualización disponible - clic para instalar",
-    "downloading": "Descargando...",
-    "restart": "Reiniciar para actualizar"
   },
   "taskManager": {
     "title": "Juegos en Ejecución",
@@ -234,6 +217,30 @@
       "title": "Disactivity cerrado",
       "timerEnd": "El temporizador de {{count}} minutos terminó. No había otro juego en ejecución, así que Disactivity se cerró.",
       "scheduled": "Terminó el plazo programado de {{count}} minutos."
+    }
+  },
+  "updates": {
+    "title": "Actualizaciones",
+    "checkOnStart": "Buscar actualizaciones al abrir",
+    "checkOnStartHint": "Avisa cuando sale una versión nueva. Tú eliges si actualizar en ese momento.",
+    "installed": "Versión instalada: {{version}}",
+    "check": "Buscar actualizaciones",
+    "checking": "Buscando actualizaciones...",
+    "upToDate": "Ya tienes la versión más reciente.",
+    "available": "La versión {{version}} está disponible.",
+    "install": "Actualizar a {{version}} y reiniciar",
+    "installing": "Descargando la versión {{version}}... {{progress}}%",
+    "checkFailed": "No se pudo buscar actualizaciones. Revisa la conexión e inténtalo de nuevo.",
+    "installFailed": "No se pudo actualizar: {{error}}",
+    "prompt": {
+      "title": "Versión {{version}} disponible",
+      "description": "¿Actualizar ahora? Disactivity se reiniciará y los juegos en ejecución se detendrán.",
+      "confirm": "Actualizar y reiniciar",
+      "cancel": "Ahora no"
+    },
+    "tooltip": {
+      "available": "Versión {{version}} disponible, haz clic para actualizar",
+      "failed": "La actualización falló, haz clic para intentarlo de nuevo"
     }
   }
 }

@@ -23,6 +23,8 @@ export interface AppSettings {
     hideGameWindows: boolean
     /** The close button hides the app to the system tray instead of quitting */
     closeToTray: boolean
+    /** Look for a new version once when the app opens and offer to install it */
+    checkUpdatesOnStart: boolean
     /** Time (ms) when the app closes itself. Only for this session: kept in
      *  sessionStorage, which survives a page reload but not closing the app */
     autoCloseAt: number | null
@@ -44,6 +46,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     autoCloseMinutes: 60,
     hideGameWindows: false,
     closeToTray: false,
+    checkUpdatesOnStart: true,
     autoCloseAt: null,
 }
 

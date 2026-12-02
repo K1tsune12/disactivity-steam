@@ -3,7 +3,8 @@
 #   for testing, nothing is published. master is not built on push: its releases are
 #   built from the tag, and a second build of the same commit would only be cancelled.
 # - Push a tag like v1.1.0: build and publish a GitHub release with the installer, the
-#   portable exe and latest.json, which installed apps read to update themselves.
+#   portable exe and latest.json, which the installed and the portable app read to
+#   update themselves.
 name: Build
 
 on:
@@ -49,27 +50,43 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+      # The portable exe updates itself too (it replaces its own file), so it gets its own
+      # signature and its own entry in latest.json ("windows-x86_64-portable")
       - name: Collect files
         id: collect
         shell: pwsh
+        env:
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           "version=$version" >> $env:GITHUB_OUTPUT
           $setup = "Disactivity.Steam_${version}_x64-setup.exe"
+          $portable = "Disactivity.Steam_${version}_x64_portable.exe"
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item "src-tauri/target/release/bundle/nsis/*-setup.exe" "out/$setup"
-          Copy-Item "src-tauri/target/release/disactivity-steam.exe" "out/Disactivity.Steam_${version}_x64_portable.exe"
+          Copy-Item "src-tauri/target/release/disactivity-steam.exe" "out/$portable"
+          npx tauri signer sign "out/$portable"
+          if ($LASTEXITCODE -ne 0) { throw "Signing the portable exe failed" }
 
           if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
-            $signature = (Get-Content "src-tauri/target/release/bundle/nsis/*-setup.exe.sig" -Raw).Trim()
+            $base = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}"
+            $setupSignature = (Get-Content "src-tauri/target/release/bundle/nsis/*-setup.exe.sig" -Raw).Trim()
+            $portableSignature = (Get-Content "out/$portable.sig" -Raw).Trim()
+            # Only latest.json is published with the exes, not the .sig files
+            Remove-Item "out/$portable.sig"
             @{
               version = $version
               notes = "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
               pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
               platforms = @{
                 "windows-x86_64" = @{
-                  signature = $signature
-                  url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$setup"
+                  signature = $setupSignature
+                  url = "$base/$setup"
+                }
+                "windows-x86_64-portable" = @{
+                  signature = $portableSignature
+                  url = "$base/$portable"
                 }
               }
             } | ConvertTo-Json -Depth 4 | Set-Content out/latest.json -Encoding utf8NoBOM

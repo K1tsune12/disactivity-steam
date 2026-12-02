@@ -6,7 +6,9 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
+use tauri::ipc::Channel;
 use tauri::Manager;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const DISCORD_GAMES_API_URL: &str = "https://discord.com/api/v9/games/detectable";
 const DISCORD_NON_GAMES_API_URL: &str = "https://discord.com/api/v9/applications/non-games/detectable";
@@ -60,6 +62,8 @@ struct AppState {
     steam_installs: Mutex<HashMap<String, SteamInstall>>,
     /// Games being started or stopped right now (see BusyGame)
     busy_games: Mutex<HashSet<String>>,
+    /// Update found by check_update, installed by install_update
+    pending_update: Mutex<Option<Update>>,
 }
 
 /// Marks a game as being started or stopped until dropped. Both touch the game's
@@ -1243,8 +1247,152 @@ fn cleanup_all_games(state: &AppState) {
     }
 }
 
+// Updates. The installer and the portable exe have separate entries in latest.json: the
+// installer uses the default "windows-x86_64", the portable exe the one below.
+const PORTABLE_UPDATE_TARGET: &str = "windows-x86_64-portable";
+/// Given to the new exe after a portable update, see finish_portable_update
+const UPDATED_ARG: &str = "--updated";
+/// Replaces the update address (https only), to try an update before releasing it.
+/// Downloads are still checked against the public key built into the app.
+const UPDATE_ENDPOINT_ENV: &str = "DISACTIVITY_UPDATE_ENDPOINT";
+
+/// The installer puts uninstall.exe next to the app; the portable exe has nothing there
+fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| !dir.join("uninstall.exe").exists()))
+        .unwrap_or(false)
+}
+
+fn exe_with_suffix(exe: &Path, suffix: &str) -> PathBuf {
+    let mut name = exe.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    exe.with_file_name(name)
+}
+
+/// Puts a downloaded exe in place of the running one. Windows can rename a running exe
+/// but not overwrite it, so the current one becomes <name>.old (deleted by the next
+/// launch, see finish_portable_update). On any error the original is put back.
+fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
+    let old = exe_with_suffix(exe, ".old");
+    let new = exe_with_suffix(exe, ".new");
+    let _ = fs::remove_file(&old);
+    fs::write(&new, bytes).map_err(|e| format!("Could not save the new version next to the app: {}", e))?;
+    if let Err(e) = fs::rename(exe, &old) {
+        let _ = fs::remove_file(&new);
+        return Err(format!("Could not replace the app: {}", e));
+    }
+    if let Err(e) = fs::rename(&new, exe) {
+        let _ = fs::rename(&old, exe);
+        let _ = fs::remove_file(&new);
+        return Err(format!("Could not replace the app: {}", e));
+    }
+    Ok(())
+}
+
+/// Deletes the exe left by a portable update. When started by the update (UPDATED_ARG),
+/// first waits for the old process to exit, which is when its exe can be deleted:
+/// otherwise the single instance check would hand this launch to the closing app.
+fn finish_portable_update() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let old = exe_with_suffix(&exe, ".old");
+    if !old.exists() {
+        return;
+    }
+    let attempts = if std::env::args().any(|arg| arg == UPDATED_ARG) { 75 } else { 1 };
+    for _ in 0..attempts {
+        if fs::remove_file(&old).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    current_version: String,
+    portable: bool,
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<UpdateInfo>, String> {
+    let portable = is_portable();
+    let mut builder = app.updater_builder();
+    if portable {
+        builder = builder.target(PORTABLE_UPDATE_TARGET);
+    }
+    if let Ok(endpoint) = std::env::var(UPDATE_ENDPOINT_ENV) {
+        let url = tauri::Url::parse(&endpoint).map_err(|e| e.to_string())?;
+        builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
+    }
+    // The installer closes the app without the usual exit, so stop the games first
+    let handle = app.clone();
+    builder = builder.on_before_exit(move || cleanup_all_games(handle.state::<AppState>().inner()));
+
+    let update = builder
+        .build()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    let info = update.as_ref().map(|update| UpdateInfo {
+        version: update.version.clone(),
+        current_version: update.current_version.clone(),
+        portable,
+    });
+    *state.pending_update.lock().map_err(|e| e.to_string())? = update;
+    Ok(info)
+}
+
+/// Downloads the update found by check_update (its signature is checked by the updater),
+/// installs it and restarts. Progress goes to `on_progress` in percent.
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    on_progress: Channel<u32>,
+) -> Result<(), String> {
+    let update = state
+        .pending_update
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or("No update found, check again")?;
+    let mut received: u64 = 0;
+    let on_chunk = move |chunk: usize, total: Option<u64>| {
+        received += chunk as u64;
+        if let Some(total) = total.filter(|total| *total > 0) {
+            let _ = on_progress.send((received * 100 / total).min(100) as u32);
+        }
+    };
+
+    if !is_portable() {
+        // Runs the installer, which closes this app and opens the new version
+        return update
+            .download_and_install(on_chunk, || {})
+            .await
+            .map_err(|e| e.to_string());
+    }
+
+    let bytes = update.download(on_chunk, || {}).await.map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    replace_exe(&exe, &bytes)?;
+    Command::new(&exe)
+        .arg(UPDATED_ARG)
+        .spawn()
+        .map_err(|e| format!("Updated, but the new version did not start, open it again: {}", e))?;
+    // The normal exit stops the games (RunEvent::Exit)
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    finish_portable_update();
+
     tauri::Builder::default()
         // Must be the first plugin: a second launch only focuses the running app,
         // before its startup cleanup could kill the games of this one
@@ -1259,6 +1407,7 @@ pub fn run() {
             running_games: Mutex::new(HashMap::new()),
             steam_installs: Mutex::new(HashMap::new()),
             busy_games: Mutex::new(HashSet::new()),
+            pending_update: Mutex::new(None),
         })
         .setup(|app| {
             cleanup_stale_steam_installs();
@@ -1288,7 +1437,9 @@ pub fn run() {
             unregister_steam_favorite,
             play_sound,
             read_sound_file,
-            show_notification
+            show_notification,
+            check_update,
+            install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
