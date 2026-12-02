@@ -80,9 +80,6 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             latest.current.onFinished(played)
         }
 
-        /** Starts the first game of the list from `index` on that can run. Games missing
-         *  from the games list or that fail to start are skipped. `resume` is a "starting"
-         *  step left by a page reload. */
         /** Stops a game this run started, once it shows up as running: used when the queue
          *  was stopped while that game's start (sent before a page reload) was finishing */
         const stopWhenStarted = async (gameId: string) => {
@@ -95,8 +92,13 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             }
         }
 
+        /** Starts the first game of the list from `index` on that can run. Games missing
+         *  from the games list or that fail to start are skipped. `resume` is a "starting"
+         *  step left by a page reload. */
         const beginFrom = async (listId: string, index: number, played: number, myToken: number, resume?: QueueRun) => {
             for (let i = index; ; i++) {
+                // Stopped while the previous game was being stopped or skipped
+                if (token.current !== myToken) return
                 let items = listItems(listId)
                 if (i >= items.length) break
                 const game = latest.current.games.find((g) => g.id === items[i])
@@ -154,16 +156,19 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                     continue
                 }
                 const turnStart = startedAt ?? Date.now()
-                // The list may have been edited while the game was starting
+                // The list may have been edited while the game was starting: editList kept
+                // the run's position right (the game, or the next one once it was removed)
+                const tracked = getQueue().run
                 const position = listItems(listId).indexOf(game.id)
+                const followed = position < 0 && tracked?.gameId === game.id && !tracked.currentInList
                 // The turn counts from the game's real start, like its progress bar
                 setQueueRun({
                     listId,
                     phase: "playing",
-                    index: position >= 0 ? position : i,
+                    index: position >= 0 ? position : followed ? tracked.index : i,
                     gameId: game.id,
                     currentInList: position >= 0,
-                    nextGameId: position >= 0 ? undefined : listItems(listId)[i],
+                    nextGameId: position >= 0 ? undefined : followed ? tracked.nextGameId : listItems(listId)[i],
                     startedByQueue,
                     played: played + 1,
                     phaseStartedAt: turnStart,
@@ -228,10 +233,20 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             setQueueRun(null)
             // A step in progress stops its own game once it sees the new token (a second
             // stop of the same game at the same time would be refused by the backend)
-            if (busy.current || !current) return
-            if (current.phase !== "break" && current.startedByQueue && isRunning(current.gameId)) {
-                await latest.current.stopGame(current.gameId)
+            if (busy.current || !current || current.phase === "break" || !current.startedByQueue) return
+            if (current.phase === "starting") {
+                // Left by a page reload during a start, which the backend may still be finishing
+                await stopWhenStarted(current.gameId)
+                return
             }
+            // Asks the backend: right after a page reload the running games are not known yet
+            let running: boolean
+            try {
+                running = (await latest.current.refreshRunning()).has(current.gameId)
+            } catch {
+                running = isRunning(current.gameId)
+            }
+            if (running) await latest.current.stopGame(current.gameId)
         }
 
         const skip = () =>

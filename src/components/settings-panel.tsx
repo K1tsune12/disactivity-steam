@@ -118,7 +118,6 @@ interface ChoiceGroupProps<T extends string> {
     disabled?: boolean
 }
 
-/** Buttons side by side that wrap to new lines on narrow windows */
 /** Main color of the app, as round swatches */
 function AccentPicker() {
     const { t } = useTranslation()
@@ -156,6 +155,7 @@ function AccentPicker() {
     )
 }
 
+/** Buttons side by side that wrap to new lines on narrow windows */
 function ChoiceGroup<T extends string>({ value, choices, onChange, disabled }: ChoiceGroupProps<T>) {
     return (
         <div className="flex flex-wrap gap-2" role="radiogroup">

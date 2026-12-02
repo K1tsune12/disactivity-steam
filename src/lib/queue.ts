@@ -177,8 +177,11 @@ export function toggleQueued(gameId: string) {
 }
 
 /** Swaps a game with its neighbour. The game being played can't move (the queue goes on
- *  from its place), so swaps that involve it are refused. */
+ *  from its place), so swaps that involve it are refused. Once it was removed from the
+ *  list, the queue goes on from its old place: whatever game is moved there plays next. */
 export function moveQueued(listId: string, gameId: string, delta: number) {
+    const run = state.run
+    const nextPlace = run?.listId === listId && !run.currentInList ? run.index : undefined
     editList(listId, (items) => {
         const from = items.indexOf(gameId)
         const to = from + delta
@@ -191,6 +194,9 @@ export function moveQueued(listId: string, gameId: string, delta: number) {
         ;[next[from], next[to]] = [next[to], next[from]]
         return next
     })
+    if (nextPlace !== undefined && state.run) {
+        update({ run: { ...state.run, index: nextPlace, nextGameId: listItems(listId)[nextPlace] } })
+    }
 }
 
 export function removeQueued(listId: string, gameId: string) {

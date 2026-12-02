@@ -318,7 +318,8 @@
       "finishedClosing": "Todos los juegos de la lista se ejecutaron. No había otro juego en ejecución, así que Disactivity se cerró.",
       "stoppedTitle": "Cola detenida",
       "nothingStarted": "No se pudo iniciar ningún juego de la lista.",
-      "loginNoGames": "La cola no empezó porque la lista de juegos no se cargó. Revisa la conexión e inicia la cola desde la app."
+      "loginNoGames": "La cola no empezó porque la lista de juegos no se cargó. Revisa la conexión e inicia la cola desde la app.",
+      "loginEmptyList": "La cola no empezó porque la lista elegida está vacía. Agrega juegos a ella en la app."
     }
   },
   "tray": {

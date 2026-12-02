@@ -20,7 +20,7 @@ import { TitleBar } from "@/components/title-bar"
 import { SettingsPanel, type SettingsTab } from "@/components/settings-panel"
 import { QueuePanel } from "@/components/queue-panel"
 import { useQueueRunner } from "@/hooks/use-queue-runner"
-import { getQueue, toggleQueued, useQueue } from "@/lib/queue"
+import { getActiveList, getQueue, toggleQueued, useQueue } from "@/lib/queue"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -203,12 +203,13 @@ export default function GameLauncher() {
 
     // The games keep running in the backend when the page reloads, so the list of running
     // games and their start times always comes from there. Bumped on every start and
-    // stop, so a sync answer that was sent before one of them is thrown away.
+    // stop, so a sync answer that was sent before one of them is thrown away. Resolves to
+    // false when that happened (the running games were not updated).
     const runningVersion = useRef(0)
-    const syncRunningGames = useStableCallback(async () => {
+    const syncRunningGames = useStableCallback(async (): Promise<boolean> => {
         const version = runningVersion.current
         const running = await invoke<RunningGameInfo[]>("get_running_games")
-        if (version !== runningVersion.current) return
+        if (version !== runningVersion.current) return false
 
         // Games shown as running that the backend dropped: their process ended outside
         // the app (Task Manager, crash), so Discord no longer sees them
@@ -229,20 +230,23 @@ export default function GameLauncher() {
                 ? prev
                 : new Map(running.map((game) => [game.id, game.started_at]))
         )
+        return true
     })
 
     useEffect(() => {
         fetchGames().catch(console.error)
         fetchFavorites().catch(console.error)
         // Until the running games are known the queue waits (see useQueueRunner `ready`),
-        // so a failed read is retried instead of being taken for "nothing running"
+        // so a failed read is retried instead of being taken for "nothing running". So is a
+        // read thrown away because a game started or stopped meanwhile.
         let cancelled = false
         const syncUntilKnown = async () => {
             while (!cancelled) {
                 try {
-                    await syncRunningGames()
-                    setRunningSynced(true)
-                    return
+                    if (await syncRunningGames()) {
+                        setRunningSynced(true)
+                        return
+                    }
                 } catch (error) {
                     console.error("Failed to read the running games:", error)
                     await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -623,6 +627,10 @@ export default function GameLauncher() {
         if (!startQueueOnLogin) return
         if (queueReady) {
             setStartQueueOnLogin(false)
+            if (getActiveList().items.length === 0) {
+                notify({ key: "queue.notifications.stoppedTitle" }, { key: "queue.notifications.loginEmptyList" }).catch(console.error)
+                return
+            }
             queueControls.start().catch(console.error)
         } else if (!isLoading && games.length === 0) {
             // The games list didn't load (no connection yet, no saved list): give up rather

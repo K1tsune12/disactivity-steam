@@ -1445,9 +1445,24 @@ fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Deletes the exe left by a portable update. When started by the update (UPDATED_ARG),
-/// first waits for the old process to exit, which is when its exe can be deleted:
-/// otherwise the single instance check would hand this launch to the closing app.
+/// Waits for a process to exit, at most `timeout_ms`. Returns at once if it already exited.
+fn wait_for_process_exit(pid: u32, timeout_ms: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    unsafe {
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if handle as usize == 0 {
+            return;
+        }
+        WaitForSingleObject(handle, timeout_ms);
+        CloseHandle(handle);
+    }
+}
+
+/// Deletes the exe left by a portable update. When started by the update (UPDATED_ARG
+/// followed by the old process ID), first waits for the old process to exit: otherwise
+/// the single instance check would hand this launch to the closing app, and nothing
+/// would be left running.
 fn finish_portable_update() {
     let Ok(exe) = std::env::current_exe() else {
         return;
@@ -1456,9 +1471,21 @@ fn finish_portable_update() {
     if !old.exists() {
         return;
     }
-    // The old process stops every game and undoes the Steam installs before exiting, which
-    // can take a while; up to a minute
-    let attempts = if std::env::args().any(|arg| arg == UPDATED_ARG) { 300 } else { 1 };
+    let mut args = std::env::args();
+    let updated_from = args
+        .position(|arg| arg == UPDATED_ARG)
+        .map(|_| args.next().and_then(|pid| pid.parse::<u32>().ok()));
+    let attempts = match updated_from {
+        // The old process stops every game and undoes the Steam installs before exiting,
+        // which can take a while. The limit only guards against a hung process.
+        Some(Some(pid)) => {
+            wait_for_process_exit(pid, 10 * 60 * 1000);
+            25
+        }
+        // Started without the process ID: wait until its exe can be deleted, up to a minute
+        Some(None) => 300,
+        None => 1,
+    };
     for _ in 0..attempts {
         if fs::remove_file(&old).is_ok() {
             return;
@@ -1539,6 +1566,7 @@ async fn install_update(
     replace_exe(&exe, &bytes)?;
     Command::new(&exe)
         .arg(UPDATED_ARG)
+        .arg(std::process::id().to_string())
         .spawn()
         .map_err(|e| format!("Updated, but the new version did not start, open it again: {}", e))?;
     // The normal exit stops the games (RunEvent::Exit)
