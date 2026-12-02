@@ -37,11 +37,14 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 💾 **No download needed**: the game does not need to be installed, and it does not need to be in your Steam account
 - ⭐ **Favorites**: favorite Steam games are prepared when the app opens, so one Discord restart covers all of them
 - ⏱️ **Quest timer**: progress bar for quests of 15, 30, 45 or 60 minutes, or any length you add, with a notification and an optional action when it ends (stop the game, or stop it and close the app)
+- 📋 **Queue mode**: play saved lists of games one after another, each for the time you choose, with optional breaks. Off by default
 - 🔌 **Scheduled close**: close Disactivity after a number of minutes, independent from the games
-- 🔎 **Steam games filter**: show only the games that run through the Steam library
+- 🔎 **Search and filter**: search by name, Discord ID, Steam ID or a pasted Steam link, or show only the games that run through the Steam library
 - 🧹 **Clean taskbar**: optionally hide the fake game windows from the taskbar and Alt+Tab
-- 📌 **System tray**: tray icon, with an option to close to the tray instead of quitting
-- 🔄 **Automatic updates**: the installed app updates itself from this repository's releases
+- 📌 **System tray**: stop running games, start favorites and control the queue from the tray icon, with an option to close to the tray instead of quitting
+- 🚀 **Start with Windows**: start hidden in the tray at sign-in, and optionally start the queue
+- 🔄 **Updates**: the installer and the portable exe both update themselves from this repository's releases, after asking you
+- 🎨 **Appearance**: light or dark theme, a main color of your choice and transparency effects
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
 - 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
 - 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app, and leftovers from a crash (including fake games still running) are removed on the next launch
@@ -59,7 +62,7 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 
 ## 📥 Download
 
-Get the latest version from the [Releases](https://github.com/K1tsune12/disactivity-steam/releases/latest) page. There is an installer, which receives automatic updates, and a portable `.exe` that runs without installing.
+Get the latest version from the [Releases](https://github.com/K1tsune12/disactivity-steam/releases/latest) page. There is an installer and a portable `.exe` that runs without installing. Both receive automatic updates.
 
 ## 🎮 How to use
 
@@ -84,10 +87,24 @@ The gear button in the title bar opens **Settings**, a full window screen with t
 | Close Disactivity | Closes the app after the minutes you choose, stopping every game. Only for the current session |
 | Hide game windows from the taskbar | The fake windows still exist (Discord needs them) but stay out of the taskbar and Alt+Tab |
 | Close to the system tray | The close button hides the app; quit from the tray icon |
+| Start with Windows | Starts the app hidden in the tray when you sign in to Windows |
 | Theme | Light or dark, remembered between launches |
+| Main color | Color of the Run buttons, selected options and progress bars |
 | Transparency | Off (solid), Glass (desktop visible behind the window), Mica (Windows 11) or Acrylic |
+| Updates | Check for a new version when the app opens, or check by hand. The app always asks before updating and restarting |
+| Queue | Turns queue mode on, with the time per game, the break between games, what to do at the end (nothing or close Disactivity) and whether to start it when Windows starts the app |
 
-The filter button next to the search shows only Steam library games.
+The filter button next to the search shows only Steam library games. Pasting a Steam store link or a `steam://` link in the search finds that exact game.
+
+### 📋 Queue mode
+
+With queue mode on (Settings > Queue), a panel above the games plays a list of games one after another:
+
+1. Click the list button on a game card to add it to the active list. The number on the button is its place in the list
+2. Click **Start queue**. Each game runs for the time set in Settings, then the next one starts, after the break if there is one
+3. **Skip** ends the current turn now, **Stop queue** stops it
+
+The arrow next to the list name creates, renames, clears and deletes lists, and switches between them. Games can be moved up and down or removed while the queue runs. The queue only stops the games it started: a game that was already running when its turn came keeps running afterwards. When queue mode is off, nothing about it shows and the app works as before.
 
 ## 🚀 How it works
 
@@ -174,8 +191,12 @@ disactivity-steam/
 - Quest timer notification and automatic stop
 - Option to hide the fake game windows from the taskbar
 - System tray icon
-- Steam games filter
-- Automatic updates from this fork's releases
+- Steam games filter, and search by Steam ID or link
+- Automatic updates from this fork's releases, for the installer and the portable exe, after asking
+- Queue mode with saved lists
+- Tray menu with running games, favorites and the queue
+- Start with Windows
+- Choice of main color
 - Portuguese (Brazil) translation
 - Steam is also found through the machine-wide install path when the user entry is missing
 
