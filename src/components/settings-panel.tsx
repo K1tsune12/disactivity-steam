@@ -6,6 +6,7 @@ import {
     ArrowDownToLine,
     ArrowLeft,
     Bug,
+    Check,
     ExternalLink,
     FolderOpen,
     Github,
@@ -30,6 +31,7 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
     QUEST_TIMER_OPTIONS,
     addCustomTimerOption,
@@ -41,7 +43,17 @@ import {
     type TimerEndAction,
 } from "@/lib/settings"
 import { SOUND_PRESETS, findSoundPreset, pickSoundFile, playSound, soundFileName } from "@/lib/sound"
-import { setTheme, setTranslucency, useTheme, useTranslucency, type Translucency } from "@/lib/theme"
+import {
+    ACCENTS,
+    setAccent,
+    setTheme,
+    setTranslucency,
+    useAccent,
+    useTheme,
+    useTranslucency,
+    type Accent,
+    type Translucency,
+} from "@/lib/theme"
 import { checkForUpdate, installUpdate, useUpdateStatus } from "@/lib/updater"
 import { cn } from "@/lib/utils"
 
@@ -49,7 +61,6 @@ type SupportedLanguage = "pt-BR" | "en-US" | "es-ES"
 export type SettingsTab = "general" | "timer" | "queue" | "windows" | "autoClose"
 
 const REPO_URL = "https://github.com/K1tsune12/disactivity-steam"
-const UPSTREAM_URL = "https://github.com/holasoyender/disactivity"
 const QUEUE_MINUTES_OPTIONS = [15, 30, 45, 60]
 const QUEUE_BREAK_OPTIONS = [0, 1, 5, 10]
 
@@ -108,6 +119,43 @@ interface ChoiceGroupProps<T extends string> {
 }
 
 /** Buttons side by side that wrap to new lines on narrow windows */
+/** Main color of the app, as round swatches */
+function AccentPicker() {
+    const { t } = useTranslation()
+    const accent = useAccent()
+    return (
+        <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{t("settings.accent.title")}</p>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("settings.accent.title")}>
+                {(Object.keys(ACCENTS) as Accent[]).map((value) => {
+                    const selected = value === accent
+                    return (
+                        <Tooltip key={value}>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    aria-label={t(`settings.accent.${value}`)}
+                                    onClick={() => setAccent(value)}
+                                    className={cn(
+                                        "flex h-8 w-8 items-center justify-center rounded-full ring-offset-2 ring-offset-card transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                        selected && "ring-2 ring-foreground/70"
+                                    )}
+                                    style={{ backgroundColor: ACCENTS[value] }}
+                                >
+                                    {selected && <Check className="h-4 w-4 text-white" />}
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">{t(`settings.accent.${value}`)}</TooltipContent>
+                        </Tooltip>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
 function ChoiceGroup<T extends string>({ value, choices, onChange, disabled }: ChoiceGroupProps<T>) {
     return (
         <div className="flex flex-wrap gap-2" role="radiogroup">
@@ -274,7 +322,7 @@ function AboutSection() {
     }
 
     return (
-        <Section title={t("about.title")} description={t("about.basedOn")}>
+        <Section title={t("about.title")}>
             <p className="text-sm text-foreground">
                 Disactivity Steam {version && <span className="text-muted-foreground">v{version}</span>}
             </p>
@@ -290,10 +338,6 @@ function AboutSection() {
                 <Button variant="secondary" size="sm" className="gap-1.5" onClick={() => open(`${REPO_URL}/issues`)}>
                     <Bug className="h-4 w-4" />
                     {t("about.reportIssue")}
-                </Button>
-                <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => open(UPSTREAM_URL)}>
-                    <ExternalLink className="h-4 w-4" />
-                    {t("about.original")}
                 </Button>
             </div>
         </Section>
@@ -513,6 +557,7 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                         { value: "dark", label: <><Moon className="h-4 w-4" />{t("theme.dark")}</> },
                                     ]}
                                 />
+                                <AccentPicker />
                             </Section>
                             <Section title={t("settings.translucency.title")} description={t("settings.translucency.hint")}>
                                 <ChoiceGroup

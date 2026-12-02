@@ -8,6 +8,21 @@ export type Translucency = "off" | "glass" | "mica" | "acrylic"
 
 const STORAGE_KEY = "disactivityTheme"
 const TRANSLUCENCY_KEY = "disactivityTranslucency"
+const ACCENT_KEY = "disactivityAccent"
+
+/** Main color (Start buttons, selected options, progress bars, toast buttons). All of
+ *  them are dark enough for the light text on top. "discord" is the color in App.css. */
+export const ACCENTS = {
+    discord: "#5865F2",
+    blue: "#2563EB",
+    violet: "#7C3AED",
+    pink: "#DB2777",
+    red: "#DC2626",
+    orange: "#EA580C",
+    green: "#16A34A",
+    teal: "#0D9488",
+} as const
+export type Accent = keyof typeof ACCENTS
 
 function initialTheme(): Theme {
     try {
@@ -52,10 +67,31 @@ function applyTranslucency(translucency: Translucency) {
     change.catch(console.error)
 }
 
+function initialAccent(): Accent {
+    try {
+        const saved = localStorage.getItem(ACCENT_KEY)
+        if (saved && saved in ACCENTS) return saved as Accent
+    } catch {
+        // Storage unavailable: default color
+    }
+    return "discord"
+}
+
+/** Set on the root element, so it wins over both the light and the dark values in App.css */
+function applyAccent(accent: Accent) {
+    const style = document.documentElement.style
+    for (const name of ["--primary", "--sidebar-primary"]) {
+        if (accent === "discord") style.removeProperty(name)
+        else style.setProperty(name, ACCENTS[accent])
+    }
+}
+
 let current = initialTheme()
 let currentTranslucency = initialTranslucency()
+let currentAccent = initialAccent()
 applyTheme(current)
 applyTranslucency(currentTranslucency)
+applyAccent(currentAccent)
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void) {
@@ -94,4 +130,19 @@ export function setTranslucency(translucency: Translucency) {
 
 export function useTranslucency(): Translucency {
     return useSyncExternalStore(subscribe, () => currentTranslucency)
+}
+
+export function setAccent(accent: Accent) {
+    currentAccent = accent
+    applyAccent(accent)
+    try {
+        localStorage.setItem(ACCENT_KEY, accent)
+    } catch {
+        // Keep it for this session even if it cannot be saved
+    }
+    listeners.forEach((listener) => listener())
+}
+
+export function useAccent(): Accent {
+    return useSyncExternalStore(subscribe, () => currentAccent)
 }

@@ -45,6 +45,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // Sonner paints the action button with the text color (white on dark) and the
+          // cancel button grey; use the app colors instead
+          actionButton: "bg-primary! text-primary-foreground! hover:bg-primary/85!",
+          cancelButton: "bg-muted! text-foreground! hover:bg-muted/70!",
         },
       }}
       {...props}

@@ -229,6 +229,17 @@
       "startAtLoginNeedsAutostart": "Turn on \"Start with Windows\" in the Windows tab.",
       "customPlaceholder": "Other time (minutes)",
       "use": "Use"
+    },
+    "accent": {
+      "title": "Main color",
+      "discord": "Discord blue",
+      "blue": "Blue",
+      "violet": "Purple",
+      "pink": "Pink",
+      "red": "Red",
+      "orange": "Orange",
+      "green": "Green",
+      "teal": "Teal"
     }
   },
   "notifications": {
@@ -321,10 +332,8 @@
   },
   "about": {
     "title": "About",
-    "basedOn": "Based on Disactivity, by holasoyender.",
     "repository": "GitHub",
     "releases": "What's new",
-    "reportIssue": "Report a problem",
-    "original": "Original project"
+    "reportIssue": "Report a problem"
   }
 }

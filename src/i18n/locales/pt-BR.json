@@ -228,6 +228,17 @@
       "startAtLoginNeedsAutostart": "Ative \"Iniciar com o Windows\" na aba Janelas.",
       "customPlaceholder": "Outro tempo (minutos)",
       "use": "Usar"
+    },
+    "accent": {
+      "title": "Cor principal",
+      "discord": "Azul Discord",
+      "blue": "Azul",
+      "violet": "Roxo",
+      "pink": "Rosa",
+      "red": "Vermelho",
+      "orange": "Laranja",
+      "green": "Verde",
+      "teal": "Verde-água"
     }
   },
   "taskManager": {
@@ -325,10 +336,8 @@
   },
   "about": {
     "title": "Sobre",
-    "basedOn": "Baseado no Disactivity, de holasoyender.",
     "repository": "GitHub",
     "releases": "Novidades",
-    "reportIssue": "Reportar problema",
-    "original": "Projeto original"
+    "reportIssue": "Reportar problema"
   }
 }

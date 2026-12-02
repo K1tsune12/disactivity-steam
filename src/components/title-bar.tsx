@@ -110,7 +110,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
             case "installing":
                 return (
                     <div className="relative h-5 w-5">
-                        <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
+                        <Loader2 className="h-5 w-5 animate-spin text-primary" />
                         <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold">
                             {update.progress}
                         </span>

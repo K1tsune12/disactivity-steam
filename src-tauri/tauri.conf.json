@@ -39,7 +39,7 @@
     ],
     "createUpdaterArtifacts": true,
     "publisher": "K1tsune12",
-    "copyright": "Copyright © 2026 holasoyender, K1tsune12",
+    "copyright": "Copyright © 2026 K1tsune12",
     "shortDescription": "Discord Activity Simulator",
     "longDescription": "Disactivity Steam simulates game activity on Discord by running fake game processes that Discord can detect, including games that only Discord recognizes through the Steam library.",
     "category": "Utility",

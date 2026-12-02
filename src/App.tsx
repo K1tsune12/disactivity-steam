@@ -959,7 +959,7 @@ export default function GameLauncher() {
                                 )}
 
                                 <p>
-                                    Copyright © 2026 holasoyender, K1tsune12
+                                    Copyright © 2026 K1tsune12
                                 </p>
                             </div>
                         </>
