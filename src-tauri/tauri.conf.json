@@ -18,6 +18,7 @@
         "decorations": false,
         "transparent": true,
         "resizable": true,
+        "visible": false,
         "windowEffects": {
           "effects": ["mica"]
         }

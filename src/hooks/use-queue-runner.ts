@@ -19,7 +19,8 @@ interface QueueRunnerOptions {
     /** Starts a game like a click on its Run button. Resolves to its start time, or null
      *  if it did not start. */
     startGame: (game: Game) => Promise<number | null>
-    stopGame: (gameId: string) => Promise<void>
+    /** Resolves to false if the game could not be stopped */
+    stopGame: (gameId: string) => Promise<boolean>
     /** Reads the running games from the backend now: game ID to start time */
     refreshRunning: () => Promise<Map<string, number>>
     /** The run reached the end of its list. `played` is how many games got a turn. */
@@ -43,6 +44,8 @@ const OUTSIDE_STOP_GRACE_MS = 5000
 // After a page reload during a start, the start sent before the reload may still be
 // finishing in the backend; wait this long before checking whether the game runs
 const RESUME_START_WAIT_MS = 2500
+// A game the queue could not stop at the end of its turn gets another try after this long
+const STOP_RETRY_MS = 10_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -74,6 +77,15 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             } finally {
                 busy.current = false
                 setBusyState(false)
+            }
+        }
+
+        /** Asks the backend; if that fails too, the game is taken as still running */
+        const stillRunning = async (gameId: string) => {
+            try {
+                return (await latest.current.refreshRunning()).has(gameId)
+            } catch {
+                return true
             }
         }
 
@@ -197,7 +209,16 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
          *  break or straight to the next game */
         const endTurn = async (current: QueueRun, myToken: number, skipBreak: boolean) => {
             if (current.startedByQueue && isRunning(current.gameId)) {
-                await latest.current.stopGame(current.gameId)
+                const stopped = await latest.current.stopGame(current.gameId)
+                if (!stopped && (await stillRunning(current.gameId))) {
+                    // Could not stop it: keep its turn and try again shortly, rather than
+                    // going on and leaving it running with nothing to stop it
+                    if (token.current === myToken) {
+                        const now = getQueue().run ?? current
+                        setQueueRun({ ...now, phaseEndsAt: Date.now() + STOP_RETRY_MS })
+                    }
+                    return
+                }
             }
             if (token.current !== myToken) return
             // Read again: the list may have changed while the game was stopping

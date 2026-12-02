@@ -1053,7 +1053,9 @@ fn repair_autostart_path() {
         return;
     };
     let same_name = target.file_name().is_some_and(|name| Some(name) == exe.file_name());
-    if same_name && target != exe && !target.exists() {
+    // A drive that is not plugged in has no root: its copy may come back, so keep the entry
+    let drive_present = target.ancestors().last().is_some_and(|root| root.exists());
+    if same_name && drive_present && !same_path(&target, &exe) && !target.exists() {
         let _ = set_autostart(true);
     }
 }
@@ -1652,8 +1654,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // Remember window size, position and maximized state between launches
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Remember window size, position and maximized state between launches. Not whether
+        // it was visible: the window starts hidden and setup shows it (see below).
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::VISIBLE)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             running_games: Mutex::new(HashMap::new()),
@@ -1662,18 +1669,18 @@ pub fn run() {
             pending_update: Mutex::new(None),
         })
         .setup(|app| {
+            // The window is created hidden (tauri.conf.json): shown right away, except when
+            // started with Windows, which stays in the tray without a flash of the window
+            if !launched_by_autostart() {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                }
+            }
             cleanup_stale_steam_installs();
             cleanup_stale_games();
             ensure_notification_shortcut(app);
             create_tray(app)?;
             repair_autostart_path();
-            // Started with Windows: stay in the tray (the window hides itself too once
-            // loaded, in case the saved window state shows it again)
-            if launched_by_autostart() {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.hide();
-                }
-            }
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {

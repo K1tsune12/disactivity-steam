@@ -403,7 +403,8 @@ export default function GameLauncher() {
         }
     })
 
-    const handleStopGame = useStableCallback(async (gameId: string) => {
+    /** Resolves to false if the backend could not stop the game (an error message was shown) */
+    const handleStopGame = useStableCallback(async (gameId: string): Promise<boolean> => {
         const game = games.find((g) => g.id === gameId)
         setLoadingGames((prev) => new Set(prev).add(gameId))
 
@@ -424,10 +425,12 @@ export default function GameLauncher() {
             toast.success(t("toast.gameStopped.title"), {
                 description: t("toast.gameStopped.description", { name: game?.name || "Game" }),
             })
+            return true
         } catch (error) {
             toast.error(t("toast.failedToStopGame.title"), {
                 description: `${error}`,
             })
+            return false
         } finally {
             setLoadingGames((prev) => {
                 const next = new Set(prev)
@@ -618,6 +621,8 @@ export default function GameLauncher() {
                 } catch {
                     // Without storage a reload would handle it again, which is harmless
                 }
+                // The backend keeps the window hidden; this covers a restored maximized state,
+                // which Windows shows (launched_at_login is false once the user opened it)
                 getCurrentWindow().hide().catch(console.error)
                 const current = getSettings()
                 if (current.queueEnabled && current.startQueueAtLogin) setStartQueueOnLogin(true)
