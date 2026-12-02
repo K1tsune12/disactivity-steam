@@ -25,6 +25,8 @@ interface QueueRunnerOptions {
     refreshRunning: () => Promise<Map<string, number>>
     /** The run reached the end of its list. `played` is how many games got a turn. */
     onFinished: (played: number) => void
+    /** The run was stopped because its game could not be stopped at the end of its turn */
+    onStopFailed: (gameId: string) => void
 }
 
 export interface QueueControls {
@@ -44,8 +46,10 @@ const OUTSIDE_STOP_GRACE_MS = 5000
 // After a page reload during a start, the start sent before the reload may still be
 // finishing in the backend; wait this long before checking whether the game runs
 const RESUME_START_WAIT_MS = 2500
-// A game the queue could not stop at the end of its turn gets another try after this long
+// A game the queue could not stop at the end of its turn gets another try after this long,
+// up to this many tries in all; then the queue stops and says why
 const STOP_RETRY_MS = 10_000
+const MAX_STOP_ATTEMPTS = 3
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -127,10 +131,13 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                         await sleep(250)
                         if (token.current !== myToken) return
                     }
-                    const running = await latest.current.refreshRunning()
+                    try {
+                        startedAt = (await latest.current.refreshRunning()).get(game.id)
+                    } catch {
+                        startedAt = isRunning(game.id) ? latest.current.gameStartTimes.get(game.id) : undefined
+                    }
                     if (token.current !== myToken) return
-                    startedAt = running.get(game.id)
-                    alreadyRunning = startedAt !== undefined
+                    alreadyRunning = startedAt !== undefined || isRunning(game.id)
                 }
                 if (resumed && !alreadyRunning) {
                     await sleep(RESUME_START_WAIT_MS)
@@ -213,10 +220,21 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                 if (!stopped && (await stillRunning(current.gameId))) {
                     // Could not stop it: keep its turn and try again shortly, rather than
                     // going on and leaving it running with nothing to stop it
-                    if (token.current === myToken) {
-                        const now = getQueue().run ?? current
-                        setQueueRun({ ...now, phaseEndsAt: Date.now() + STOP_RETRY_MS })
+                    if (token.current !== myToken) return
+                    const attempts = (current.stopAttempts ?? 0) + 1
+                    if (attempts >= MAX_STOP_ATTEMPTS) {
+                        setQueueRun(null)
+                        latest.current.onStopFailed(current.gameId)
+                        return
                     }
+                    const now = getQueue().run ?? current
+                    // A Skip that failed this way still skips the break on the next try
+                    setQueueRun({
+                        ...now,
+                        stopAttempts: attempts,
+                        skipBreak: skipBreak || now.skipBreak,
+                        phaseEndsAt: Date.now() + STOP_RETRY_MS,
+                    })
                     return
                 }
             }
@@ -228,7 +246,14 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             const breakMs = getSettings().queueBreakMinutes * 60_000
             if (breakMs > 0 && !skipBreak) {
                 const at = Date.now()
-                setQueueRun({ ...now, phase: "break", phaseStartedAt: at, phaseEndsAt: at + breakMs })
+                setQueueRun({
+                    ...now,
+                    phase: "break",
+                    stopAttempts: undefined,
+                    skipBreak: undefined,
+                    phaseStartedAt: at,
+                    phaseEndsAt: at + breakMs,
+                })
                 return
             }
             await beginFrom(now.listId, next, now.played, myToken)
@@ -243,7 +268,7 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                 if (current.phase === "playing") {
                     const endedOutside =
                         !isRunning(current.gameId) && now - current.phaseStartedAt > OUTSIDE_STOP_GRACE_MS
-                    if (now >= current.phaseEndsAt || endedOutside) await endTurn(current, myToken, false)
+                    if (now >= current.phaseEndsAt || endedOutside) await endTurn(current, myToken, current.skipBreak ?? false)
                 } else if (current.phase === "break") {
                     if (now >= current.phaseEndsAt) {
                         await beginFrom(current.listId, nextQueueIndex(current), current.played, myToken)
@@ -269,8 +294,9 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             // A step in progress stops its own game once it sees the new token (a second
             // stop of the same game at the same time would be refused by the backend)
             if (busy.current || !current || current.phase === "break" || !current.startedByQueue) return
-            // Busy until the game is stopped, so Start waits instead of taking the game that
-            // is still closing for one that was already running
+            // Busy until the game is stopped: Start stays disabled meanwhile (panel button and
+            // tray item), rather than taking the game that is still closing for one that was
+            // already running
             await exclusive(async () => {
                 if (current.phase === "starting") {
                     // Left by a page reload during a start, which the backend may still be finishing

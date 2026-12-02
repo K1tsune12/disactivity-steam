@@ -34,6 +34,10 @@ export interface QueueRun {
     played: number
     phaseStartedAt: number
     phaseEndsAt: number
+    /** Failed tries to stop the game at the end of its turn (see endTurn) */
+    stopAttempts?: number
+    /** The turn was ended by Skip, which goes on without the break, also when retried */
+    skipBreak?: boolean
 }
 
 export interface QueueState {

@@ -323,7 +323,8 @@
       "stoppedTitle": "Fila parada",
       "nothingStarted": "Nenhum jogo da lista pôde ser iniciado.",
       "loginNoGames": "A fila não começou porque a lista de jogos não carregou. Confira a conexão e inicie a fila pelo app.",
-      "loginEmptyList": "A fila não começou porque a lista escolhida está vazia. Adicione jogos a ela no app."
+      "loginEmptyList": "A fila não começou porque a lista escolhida está vazia. Adicione jogos a ela no app.",
+      "stopFailed": "Não deu para fechar {{name}} no fim do turno. Feche-o pelo botão Parar e inicie a fila de novo."
     }
   },
   "tray": {

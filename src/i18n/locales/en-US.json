@@ -319,7 +319,8 @@
       "stoppedTitle": "Queue stopped",
       "nothingStarted": "No game in the list could be started.",
       "loginNoGames": "The queue didn't start because the games list didn't load. Check your connection and start the queue from the app.",
-      "loginEmptyList": "The queue didn't start because the selected list is empty. Add games to it in the app."
+      "loginEmptyList": "The queue didn't start because the selected list is empty. Add games to it in the app.",
+      "stopFailed": "{{name}} couldn't be closed at the end of its turn. Close it with its Stop button and start the queue again."
     }
   },
   "tray": {

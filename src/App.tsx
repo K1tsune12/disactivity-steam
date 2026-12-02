@@ -602,6 +602,12 @@ export default function GameLauncher() {
             return new Map(running.map((game) => [game.id, game.started_at]))
         },
         onFinished: (played) => void handleQueueFinished(played).catch(console.error),
+        onStopFailed: (gameId) => {
+            const name = gamesById.get(gameId)?.name ?? gameId
+            notify({ key: "queue.notifications.stoppedTitle" }, { key: "queue.notifications.stopFailed", values: { name } }).catch(
+                console.error
+            )
+        },
     })
 
     const openSettings = (tab: SettingsTab) => {
@@ -621,9 +627,9 @@ export default function GameLauncher() {
                 } catch {
                     // Without storage a reload would handle it again, which is harmless
                 }
-                // The backend keeps the window hidden; this covers a restored maximized state,
-                // which Windows shows (launched_at_login is false once the user opened it)
-                getCurrentWindow().hide().catch(console.error)
+                // The backend starts the window hidden; this covers a restored maximized state,
+                // which Windows shows (and does nothing if the user already opened it)
+                invoke("keep_hidden_after_login").catch(console.error)
                 const current = getSettings()
                 if (current.queueEnabled && current.startQueueAtLogin) setStartQueueOnLogin(true)
             })

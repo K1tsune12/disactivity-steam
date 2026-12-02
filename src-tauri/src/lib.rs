@@ -843,7 +843,7 @@ fn show_notification(app: tauri::AppHandle, title: String, body: String) -> Resu
     Ok(())
 }
 
-/// Set when the window is shown from the tray or a second launch (see launched_at_login)
+/// Set when the window is shown from the tray or a second launch (see keep_hidden_after_login)
 static WINDOW_SHOWN_BY_USER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -1060,12 +1060,31 @@ fn repair_autostart_path() {
     }
 }
 
-/// True only for the launch made by Windows at sign-in, so the window can stay hidden and
-/// start the queue if asked to. False once the window was shown from the tray (or by
-/// opening the app again), so the page loading later doesn't hide it.
+/// True only for the launch made by Windows at sign-in, so the window can start the queue
+/// if asked to
 #[tauri::command]
 fn launched_at_login() -> bool {
-    launched_by_autostart() && !WINDOW_SHOWN_BY_USER.load(std::sync::atomic::Ordering::SeqCst)
+    launched_by_autostart()
+}
+
+/// Hides the window again after a sign-in launch (a restored maximized state shows it),
+/// unless the user already opened it from the tray or by opening the app again. Runs on
+/// the main thread, like the tray clicks, so a click can't land between the check and the
+/// hide.
+#[tauri::command]
+fn keep_hidden_after_login(app: tauri::AppHandle) {
+    if !launched_by_autostart() {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if WINDOW_SHOWN_BY_USER.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        if let Some(window) = handle.get_webview_window("main") {
+            let _ = window.hide();
+        }
+    });
 }
 
 /// Start the slave from inside the game's Steam install.
@@ -1548,7 +1567,7 @@ fn finish_portable_update() {
         // The old process stops every game and undoes the Steam installs before exiting,
         // which can take a while. The limit only guards against a hung process.
         Some(Some(pid)) => {
-            wait_for_parent_exit(pid, 3 * 60 * 1000);
+            wait_for_parent_exit(pid, 10 * 60 * 1000);
             25
         }
         // Started without the process ID: wait until its exe can be deleted, up to a minute
@@ -1670,11 +1689,10 @@ pub fn run() {
         })
         .setup(|app| {
             // The window is created hidden (tauri.conf.json): shown right away, except when
-            // started with Windows, which stays in the tray without a flash of the window
-            if !launched_by_autostart() {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                }
+            // started with Windows, which stays in the tray without a flash of the window.
+            // Hidden again in that case: restoring a maximized window state shows it.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = if launched_by_autostart() { window.hide() } else { window.show() };
             }
             cleanup_stale_steam_installs();
             cleanup_stale_games();
@@ -1710,7 +1728,8 @@ pub fn run() {
             update_tray_menu,
             get_autostart,
             set_autostart,
-            launched_at_login
+            launched_at_login,
+            keep_hidden_after_login
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
