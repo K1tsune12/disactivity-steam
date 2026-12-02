@@ -12,6 +12,8 @@ interface QueueRunnerOptions {
     ready: boolean
     games: Game[]
     runningGames: Set<string>
+    /** Games being started or stopped right now (their Run button shows a spinner) */
+    loadingGames: Set<string>
     /** Start time (ms) of each running game, as shown by the progress bars */
     gameStartTimes: Map<string, number>
     /** Starts a game like a click on its Run button. Resolves to its start time, or null
@@ -106,6 +108,18 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                 const resumed = resume?.gameId === game.id ? resume : undefined
                 let alreadyRunning = isRunning(game.id)
                 let startedAt: number | null | undefined = alreadyRunning ? latest.current.gameStartTimes.get(game.id) : undefined
+                if (latest.current.loadingGames.has(game.id)) {
+                    // Being started (or stopped) by hand right now, which the backend would not
+                    // let the queue do at the same time: wait for it, then see if it runs
+                    for (let waited = 0; waited < 60_000 && latest.current.loadingGames.has(game.id); waited += 250) {
+                        await sleep(250)
+                        if (token.current !== myToken) return
+                    }
+                    const running = await latest.current.refreshRunning()
+                    if (token.current !== myToken) return
+                    startedAt = running.get(game.id)
+                    alreadyRunning = startedAt !== undefined
+                }
                 if (resumed && !alreadyRunning) {
                     await sleep(RESUME_START_WAIT_MS)
                     if (token.current !== myToken) {
@@ -234,19 +248,23 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             // A step in progress stops its own game once it sees the new token (a second
             // stop of the same game at the same time would be refused by the backend)
             if (busy.current || !current || current.phase === "break" || !current.startedByQueue) return
-            if (current.phase === "starting") {
-                // Left by a page reload during a start, which the backend may still be finishing
-                await stopWhenStarted(current.gameId)
-                return
-            }
-            // Asks the backend: right after a page reload the running games are not known yet
-            let running: boolean
-            try {
-                running = (await latest.current.refreshRunning()).has(current.gameId)
-            } catch {
-                running = isRunning(current.gameId)
-            }
-            if (running) await latest.current.stopGame(current.gameId)
+            // Busy until the game is stopped, so Start waits instead of taking the game that
+            // is still closing for one that was already running
+            await exclusive(async () => {
+                if (current.phase === "starting") {
+                    // Left by a page reload during a start, which the backend may still be finishing
+                    await stopWhenStarted(current.gameId)
+                    return
+                }
+                // Asks the backend: right after a page reload the running games are not known yet
+                let running: boolean
+                try {
+                    running = (await latest.current.refreshRunning()).has(current.gameId)
+                } catch {
+                    running = isRunning(current.gameId)
+                }
+                if (running) await latest.current.stopGame(current.gameId)
+            })
         }
 
         const skip = () =>

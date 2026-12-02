@@ -589,6 +589,7 @@ export default function GameLauncher() {
         ready: queueReady,
         games,
         runningGames,
+        loadingGames,
         gameStartTimes,
         startGame: startGameDefault,
         stopGame: handleStopGame,
@@ -688,9 +689,11 @@ export default function GameLauncher() {
             if (game && !runningGames.has(game.id) && !loadingGames.has(game.id)) {
                 startGameDefault(game).catch(console.error)
             }
-        } else if (action.action === "queue" && getSettings().queueEnabled && queueReady) {
-            const step = getQueue().run ? queueControls.stop() : queueControls.start()
-            step.catch(console.error)
+        } else if (action.action === "queue") {
+            // Stop always works (it asks the backend which games run); Start needs the
+            // queue to be ready, like the panel button
+            if (getQueue().run) queueControls.stop().catch(console.error)
+            else if (getSettings().queueEnabled && queueReady) queueControls.start().catch(console.error)
         }
     })
     useEffect(() => {

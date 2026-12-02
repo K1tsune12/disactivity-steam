@@ -843,7 +843,11 @@ fn show_notification(app: tauri::AppHandle, title: String, body: String) -> Resu
     Ok(())
 }
 
+/// Set when the window is shown from the tray or a second launch (see launched_at_login)
+static WINDOW_SHOWN_BY_USER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn show_main_window(app: &tauri::AppHandle) {
+    WINDOW_SHOWN_BY_USER.store(true, std::sync::atomic::Ordering::SeqCst);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -997,11 +1001,29 @@ fn autostart_command() -> Result<String, String> {
     Ok(format!("\"{}\" {}", exe.display(), AUTOSTART_ARG))
 }
 
-#[tauri::command]
-fn get_autostart() -> bool {
-    read_autostart_command().is_some()
+/// The exe an entry written by set_autostart ("<exe>" --autostart) starts
+fn autostart_target(command: &str) -> Option<PathBuf> {
+    command
+        .strip_prefix('"')
+        .and_then(|rest| rest.split('"').next())
+        .map(PathBuf::from)
 }
 
+/// The Run entry starts this exe (not another copy of the app, installed or portable)
+fn autostart_is_this_exe() -> bool {
+    match (read_autostart_command().as_deref().and_then(autostart_target), std::env::current_exe()) {
+        (Some(target), Ok(exe)) => same_path(&target, &exe),
+        _ => false,
+    }
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    autostart_is_this_exe()
+}
+
+/// Turning it on points the entry to this exe. Turning it off removes the entry only when
+/// it is this exe's, so another copy of the app keeps its own.
 #[tauri::command]
 fn set_autostart(enabled: bool) -> Result<(), String> {
     let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
@@ -1009,6 +1031,9 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if enabled {
         return key.set_value(RUN_VALUE, &autostart_command()?).map_err(|e| e.to_string());
+    }
+    if !autostart_is_this_exe() {
+        return Ok(());
     }
     match key.delete_value(RUN_VALUE) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -1024,21 +1049,21 @@ fn repair_autostart_path() {
     let (Some(command), Ok(exe)) = (read_autostart_command(), std::env::current_exe()) else {
         return;
     };
-    let Some(target) = command.strip_prefix('"').and_then(|rest| rest.split('"').next()) else {
+    let Some(target) = autostart_target(&command) else {
         return;
     };
-    let target = Path::new(target);
     let same_name = target.file_name().is_some_and(|name| Some(name) == exe.file_name());
     if same_name && target != exe && !target.exists() {
         let _ = set_autostart(true);
     }
 }
 
-/// True only for the launch made by Windows at sign-in, so the window can start the
-/// queue if asked to
+/// True only for the launch made by Windows at sign-in, so the window can stay hidden and
+/// start the queue if asked to. False once the window was shown from the tray (or by
+/// opening the app again), so the page loading later doesn't hide it.
 #[tauri::command]
 fn launched_at_login() -> bool {
-    launched_by_autostart()
+    launched_by_autostart() && !WINDOW_SHOWN_BY_USER.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Start the slave from inside the game's Steam install.
@@ -1411,12 +1436,32 @@ const UPDATED_ARG: &str = "--updated";
 /// Downloads are still checked against the public key built into the app.
 const UPDATE_ENDPOINT_ENV: &str = "DISACTIVITY_UPDATE_ENDPOINT";
 
-/// The installer puts uninstall.exe next to the app; the portable exe has nothing there
+/// Registry key where the installer saves the install folder (publisher\product name)
+const INSTALL_DIR_KEY: &str = r"Software\K1tsune12\Disactivity Steam";
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
+    }
+}
+
+/// Installed means running from the folder the installer saved (per user or per machine)
+/// with its uninstall.exe. Anything else is a portable copy, which updates by replacing its
+/// own exe, even in a folder that holds another program's uninstall.exe.
 fn is_portable() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| !dir.join("uninstall.exe").exists()))
-        .unwrap_or(false)
+    let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else {
+        return false;
+    };
+    if !dir.join("uninstall.exe").exists() {
+        return true;
+    }
+    let installed_here = [winreg::enums::HKEY_CURRENT_USER, winreg::enums::HKEY_LOCAL_MACHINE]
+        .into_iter()
+        .filter_map(|root| winreg::RegKey::predef(root).open_subkey(INSTALL_DIR_KEY).ok())
+        .filter_map(|key| key.get_value::<String, _>("").ok())
+        .any(|installed| same_path(Path::new(installed.trim_matches('"')), &dir));
+    !installed_here
 }
 
 fn exe_with_suffix(exe: &Path, suffix: &str) -> PathBuf {
@@ -1445,16 +1490,38 @@ fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Waits for a process to exit, at most `timeout_ms`. Returns at once if it already exited.
-fn wait_for_process_exit(pid: u32, timeout_ms: u32) {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+/// Waits for the process that started this one to exit, at most `timeout_ms`. Returns at
+/// once if it already exited, including when Windows gave its ID to a newer process.
+fn wait_for_parent_exit(pid: u32, timeout_ms: u32) {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE,
+    };
+
+    fn creation_time(process: HANDLE) -> Option<u64> {
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+            return None;
+        }
+        Some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
+    }
+
     unsafe {
-        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle as usize == 0 {
             return;
         }
-        WaitForSingleObject(handle, timeout_ms);
+        // The old app started before this one; a process with its ID that started later
+        // only reused the ID after the old app exited
+        let is_parent = matches!(
+            (creation_time(handle), creation_time(GetCurrentProcess())),
+            (Some(theirs), Some(ours)) if theirs < ours
+        );
+        if is_parent {
+            WaitForSingleObject(handle, timeout_ms);
+        }
         CloseHandle(handle);
     }
 }
@@ -1479,7 +1546,7 @@ fn finish_portable_update() {
         // The old process stops every game and undoes the Steam installs before exiting,
         // which can take a while. The limit only guards against a hung process.
         Some(Some(pid)) => {
-            wait_for_process_exit(pid, 10 * 60 * 1000);
+            wait_for_parent_exit(pid, 3 * 60 * 1000);
             25
         }
         // Started without the process ID: wait until its exe can be deleted, up to a minute
