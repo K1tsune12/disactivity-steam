@@ -851,23 +851,43 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// System tray icon: left click shows the window, the menu can show it or quit
+const TRAY_ID: &str = "main-tray";
+
+/// Tray menu click the window has to handle: "start" or "stop" a game, or toggle the
+/// "queue". Sent as the "tray-action" event.
+#[derive(Clone, Serialize)]
+struct TrayAction {
+    action: String,
+    game_id: String,
+}
+
+/// System tray icon: left click shows the window. The menu starts with Show and Quit;
+/// the window replaces it with running games and favorites (update_tray_menu).
 fn create_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use tauri::Emitter;
 
     let show = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
-    let mut tray = TrayIconBuilder::new()
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Disactivity Steam")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main_window(app),
-            "quit" => app.exit(0),
-            _ => {}
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            let action = match id {
+                "show" => return show_main_window(app),
+                "quit" => return app.exit(0),
+                "queue" => TrayAction { action: "queue".into(), game_id: String::new() },
+                _ => match id.split_once(':') {
+                    Some((action, game_id)) => TrayAction { action: action.into(), game_id: game_id.into() },
+                    None => return,
+                },
+            };
+            let _ = app.emit("tray-action", action);
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -884,6 +904,141 @@ fn create_tray(app: &tauri::App) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct TrayItem {
+    id: String,
+    text: String,
+    enabled: bool,
+}
+
+/// Tray menu content, with the texts already translated by the window
+#[derive(Deserialize)]
+struct TrayMenuData {
+    show: String,
+    quit: String,
+    running_title: String,
+    running: Vec<TrayItem>,
+    favorites_title: String,
+    favorites: Vec<TrayItem>,
+    /// "Start queue" or "Stop queue", only when the queue mode is on and has games
+    queue: Option<String>,
+}
+
+/// Windows menus read "&" as a keyboard shortcut marker
+fn menu_text(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+#[tauri::command]
+fn update_tray_menu(app: tauri::AppHandle, data: TrayMenuData) -> Result<(), String> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+    let build = || -> tauri::Result<Menu<tauri::Wry>> {
+        let menu = Menu::new(&app)?;
+        menu.append(&MenuItem::with_id(&app, "show", menu_text(&data.show), true, None::<&str>)?)?;
+
+        if !data.running.is_empty() {
+            menu.append(&PredefinedMenuItem::separator(&app)?)?;
+            menu.append(&MenuItem::with_id(&app, "running", menu_text(&data.running_title), false, None::<&str>)?)?;
+            for item in &data.running {
+                let id = format!("stop:{}", item.id);
+                menu.append(&MenuItem::with_id(&app, id, menu_text(&item.text), item.enabled, None::<&str>)?)?;
+            }
+        }
+
+        if !data.favorites.is_empty() || data.queue.is_some() {
+            menu.append(&PredefinedMenuItem::separator(&app)?)?;
+        }
+        if !data.favorites.is_empty() {
+            let favorites = Submenu::with_id(&app, "favorites", menu_text(&data.favorites_title), true)?;
+            for item in &data.favorites {
+                let id = format!("start:{}", item.id);
+                favorites.append(&MenuItem::with_id(&app, id, menu_text(&item.text), item.enabled, None::<&str>)?)?;
+            }
+            menu.append(&favorites)?;
+        }
+        if let Some(queue) = &data.queue {
+            menu.append(&MenuItem::with_id(&app, "queue", menu_text(queue), true, None::<&str>)?)?;
+        }
+
+        menu.append(&PredefinedMenuItem::separator(&app)?)?;
+        menu.append(&MenuItem::with_id(&app, "quit", menu_text(&data.quit), true, None::<&str>)?)?;
+        Ok(menu)
+    };
+
+    let menu = build().map_err(|e| e.to_string())?;
+    app.tray_by_id(TRAY_ID)
+        .ok_or("Tray icon not found")?
+        .set_menu(Some(menu))
+        .map_err(|e| e.to_string())
+}
+
+// Start with Windows: a value in the current user's Run key. Launched from it, the app
+// gets AUTOSTART_ARG and starts hidden in the tray.
+const AUTOSTART_ARG: &str = "--autostart";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_VALUE: &str = "Disactivity Steam";
+
+fn launched_by_autostart() -> bool {
+    std::env::args().any(|arg| arg == AUTOSTART_ARG)
+}
+
+fn read_autostart_command() -> Option<String> {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(RUN_KEY)
+        .and_then(|key| key.get_value::<String, _>(RUN_VALUE))
+        .ok()
+}
+
+fn autostart_command() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(format!("\"{}\" {}", exe.display(), AUTOSTART_ARG))
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    read_autostart_command().is_some()
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<(), String> {
+    let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .create_subkey(RUN_KEY)
+        .map_err(|e| e.to_string())?;
+    if enabled {
+        return key.set_value(RUN_VALUE, &autostart_command()?).map_err(|e| e.to_string());
+    }
+    match key.delete_value(RUN_VALUE) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// When this same exe was moved (the portable one), the Run entry points to a path that no
+/// longer exists: point it here. Only entries written by set_autostart ("<exe>" --autostart)
+/// with this exe's file name are touched, so another copy of the app, or a drive that is
+/// only unplugged for now, never takes over the entry.
+fn repair_autostart_path() {
+    let (Some(command), Ok(exe)) = (read_autostart_command(), std::env::current_exe()) else {
+        return;
+    };
+    let Some(target) = command.strip_prefix('"').and_then(|rest| rest.split('"').next()) else {
+        return;
+    };
+    let target = Path::new(target);
+    let same_name = target.file_name().is_some_and(|name| Some(name) == exe.file_name());
+    if same_name && target != exe && !target.exists() {
+        let _ = set_autostart(true);
+    }
+}
+
+/// True only for the launch made by Windows at sign-in, so the window can start the
+/// queue if asked to
+#[tauri::command]
+fn launched_at_login() -> bool {
+    launched_by_autostart()
 }
 
 /// Start the slave from inside the game's Steam install.
@@ -1301,7 +1456,9 @@ fn finish_portable_update() {
     if !old.exists() {
         return;
     }
-    let attempts = if std::env::args().any(|arg| arg == UPDATED_ARG) { 75 } else { 1 };
+    // The old process stops every game and undoes the Steam installs before exiting, which
+    // can take a while; up to a minute
+    let attempts = if std::env::args().any(|arg| arg == UPDATED_ARG) { 300 } else { 1 };
     for _ in 0..attempts {
         if fs::remove_file(&old).is_ok() {
             return;
@@ -1414,6 +1571,14 @@ pub fn run() {
             cleanup_stale_games();
             ensure_notification_shortcut(app);
             create_tray(app)?;
+            repair_autostart_path();
+            // Started with Windows: stay in the tray (the window hides itself too once
+            // loaded, in case the saved window state shows it again)
+            if launched_by_autostart() {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
@@ -1439,7 +1604,11 @@ pub fn run() {
             read_sound_file,
             show_notification,
             check_update,
-            install_update
+            install_update,
+            update_tray_menu,
+            get_autostart,
+            set_autostart,
+            launched_at_login
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

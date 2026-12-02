@@ -162,7 +162,11 @@
       "hideGameWindows": "Ocultar las ventanas de los juegos de la barra de tareas",
       "closeToTray": "Cerrar a la bandeja del sistema",
       "hideGameWindowsHint": "Discord sigue detectando los juegos, las ventanas solo salen de la barra de tareas y de Alt+Tab.",
-      "closeToTrayHint": "El botón de cerrar oculta la app. Sal desde el icono de la bandeja."
+      "closeToTrayHint": "El botón de cerrar oculta la app. Sal desde el icono de la bandeja.",
+      "startup": "Inicio",
+      "autostart": "Iniciar con Windows",
+      "autostartHint": "Se abre oculto en la bandeja al iniciar sesión en Windows.",
+      "autostartError": "No se pudo cambiar el inicio con Windows"
     },
     "autoClose": {
       "title": "Cerrar Disactivity",
@@ -194,7 +198,8 @@
       "general": "General",
       "timer": "Temporizador",
       "windows": "Ventanas",
-      "autoClose": "Cerrar app"
+      "autoClose": "Cerrar app",
+      "queue": "Cola"
     },
     "translucency": {
       "title": "Transparencia",
@@ -203,6 +208,27 @@
       "mica": "Mica",
       "acrylic": "Acrílico",
       "glass": "Cristal"
+    },
+    "queue": {
+      "title": "Cola de juegos",
+      "hint": "Ejecuta los juegos de una lista uno tras otro, por ejemplo para hacer varias misiones seguidas.",
+      "enable": "Activar el modo cola",
+      "enableHint": "Muestra la cola encima de los juegos y un botón de lista en cada juego. Desactivado, nada cambia en la app.",
+      "minutes": "Tiempo de cada juego",
+      "minutesHint": "Se cuenta desde el inicio del juego, como su barra de progreso.",
+      "break": "Pausa entre juegos",
+      "breakHint": "Pausa antes de que empiece el siguiente juego.",
+      "noBreak": "Sin pausa",
+      "whenEnds": "Cuando termine la cola",
+      "endActions": {
+        "none": "No hacer nada",
+        "close": "Cerrar Disactivity"
+      },
+      "startAtLogin": "Iniciar la cola cuando Windows abra Disactivity",
+      "startAtLoginHint": "Empieza con la lista seleccionada.",
+      "startAtLoginNeedsAutostart": "Activa \"Iniciar con Windows\" en la pestaña Ventanas.",
+      "customPlaceholder": "Otro tiempo (minutos)",
+      "use": "Usar"
     }
   },
   "notifications": {
@@ -242,5 +268,63 @@
       "available": "Versión {{version}} disponible, haz clic para actualizar",
       "failed": "La actualización falló, haz clic para intentarlo de nuevo"
     }
+  },
+  "queue": {
+    "defaultName": "Mi lista",
+    "newListName": "Lista {{number}}",
+    "newList": "Nueva lista",
+    "rename": "Renombrar lista",
+    "clear": "Quitar todos los juegos",
+    "delete": "Borrar lista",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "undo": "Deshacer",
+    "cleared": "Juegos quitados de {{name}}",
+    "deleted": "Lista {{name}} borrada",
+    "start": "Iniciar cola",
+    "stop": "Detener cola",
+    "skip": "Saltar",
+    "settings": "Ajustes de la cola",
+    "expand": "Mostrar lista",
+    "collapse": "Ocultar lista",
+    "timing": "{{minutes}} min por juego, pausa de {{breakMinutes}} min. La cola solo detiene los juegos que ella inició.",
+    "timingNoBreak": "{{minutes}} min por juego, sin pausa. La cola solo detiene los juegos que ella inició.",
+    "empty": "Lista vacía. Usa el botón de lista en los juegos para añadirlos.",
+    "missingGame": "Juego {{id}} (no está en la lista de Discord, se saltará)",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "remove": "Quitar de la lista",
+    "addToList": "Añadir a la lista",
+    "removeFromList": "Quitar de la lista (posición {{position}})",
+    "status": {
+      "starting": "Iniciando {{name}}...",
+      "playing": "Ejecutando {{name}} ({{position}} de {{total}}), faltan {{time}}",
+      "break": "Pausa, {{name}} empieza en {{time}}"
+    },
+    "notifications": {
+      "title": "Cola terminada",
+      "finished": "Todos los juegos de la lista se ejecutaron.",
+      "finishedClosing": "Todos los juegos de la lista se ejecutaron. No había otro juego en ejecución, así que Disactivity se cerró.",
+      "stoppedTitle": "Cola detenida",
+      "nothingStarted": "No se pudo iniciar ningún juego de la lista.",
+      "loginNoGames": "La cola no empezó porque la lista de juegos no se cargó. Revisa la conexión e inicia la cola desde la app."
+    }
+  },
+  "tray": {
+    "show": "Mostrar",
+    "quit": "Salir",
+    "running": "En ejecución ({{total}})",
+    "stop": "Detener {{name}}",
+    "favorites": "Iniciar un favorito",
+    "queueStart": "Iniciar cola: {{name}}",
+    "queueStop": "Detener cola"
+  },
+  "about": {
+    "title": "Acerca de",
+    "basedOn": "Basado en Disactivity, de holasoyender.",
+    "repository": "GitHub",
+    "releases": "Novedades",
+    "reportIssue": "Informar un problema",
+    "original": "Proyecto original"
   }
 }

@@ -161,7 +161,11 @@
       "hideGameWindows": "Esconder as janelas dos jogos da barra de tarefas",
       "closeToTray": "Fechar para a bandeja do sistema",
       "hideGameWindowsHint": "O Discord continua detectando os jogos, as janelas só saem da barra de tarefas e do Alt+Tab.",
-      "closeToTrayHint": "O botão de fechar esconde o app. Para sair, use o ícone da bandeja."
+      "closeToTrayHint": "O botão de fechar esconde o app. Para sair, use o ícone da bandeja.",
+      "startup": "Inicialização",
+      "autostart": "Iniciar com o Windows",
+      "autostartHint": "Abre escondido na bandeja quando você entra no Windows.",
+      "autostartError": "Não foi possível mudar a inicialização com o Windows"
     },
     "autoClose": {
       "title": "Fechar o Disactivity",
@@ -193,7 +197,8 @@
       "general": "Geral",
       "timer": "Timer",
       "windows": "Janelas",
-      "autoClose": "Fechar app"
+      "autoClose": "Fechar app",
+      "queue": "Fila"
     },
     "translucency": {
       "title": "Transparência",
@@ -202,6 +207,27 @@
       "mica": "Mica",
       "acrylic": "Acrílico",
       "glass": "Vidro"
+    },
+    "queue": {
+      "title": "Fila de jogos",
+      "hint": "Roda os jogos de uma lista um depois do outro, por exemplo para fazer várias missões seguidas.",
+      "enable": "Ativar o modo fila",
+      "enableHint": "Mostra a fila acima dos jogos e um botão de lista em cada jogo. Desativado, nada muda no app.",
+      "minutes": "Tempo de cada jogo",
+      "minutesHint": "Conta a partir do início do jogo, igual à barra de progresso.",
+      "break": "Intervalo entre jogos",
+      "breakHint": "Pausa antes de o próximo jogo começar.",
+      "noBreak": "Sem intervalo",
+      "whenEnds": "Quando a fila terminar",
+      "endActions": {
+        "none": "Não fazer nada",
+        "close": "Fechar o Disactivity"
+      },
+      "startAtLogin": "Iniciar a fila quando o Windows abrir o Disactivity",
+      "startAtLoginHint": "Começa pela lista selecionada.",
+      "startAtLoginNeedsAutostart": "Ative \"Iniciar com o Windows\" na aba Janelas.",
+      "customPlaceholder": "Outro tempo (minutos)",
+      "use": "Usar"
     }
   },
   "taskManager": {
@@ -246,5 +272,63 @@
       "available": "Versão {{version}} disponível, clique para atualizar",
       "failed": "A atualização falhou, clique para tentar de novo"
     }
+  },
+  "queue": {
+    "defaultName": "Minha lista",
+    "newListName": "Lista {{number}}",
+    "newList": "Nova lista",
+    "rename": "Renomear lista",
+    "clear": "Tirar todos os jogos",
+    "delete": "Apagar lista",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "undo": "Desfazer",
+    "cleared": "Jogos tirados de {{name}}",
+    "deleted": "Lista {{name}} apagada",
+    "start": "Iniciar fila",
+    "stop": "Parar fila",
+    "skip": "Pular",
+    "settings": "Configurações da fila",
+    "expand": "Mostrar lista",
+    "collapse": "Esconder lista",
+    "timing": "{{minutes}} min por jogo, intervalo de {{breakMinutes}} min. A fila só para os jogos que ela mesma iniciou.",
+    "timingNoBreak": "{{minutes}} min por jogo, sem intervalo. A fila só para os jogos que ela mesma iniciou.",
+    "empty": "Lista vazia. Use o botão de lista nos jogos para adicionar.",
+    "missingGame": "Jogo {{id}} (fora da lista do Discord, vai ser pulado)",
+    "moveUp": "Subir",
+    "moveDown": "Descer",
+    "remove": "Tirar da lista",
+    "addToList": "Adicionar à lista",
+    "removeFromList": "Tirar da lista (posição {{position}})",
+    "status": {
+      "starting": "Iniciando {{name}}...",
+      "playing": "Rodando {{name}} ({{position}} de {{total}}), faltam {{time}}",
+      "break": "Intervalo, {{name}} começa em {{time}}"
+    },
+    "notifications": {
+      "title": "Fila concluída",
+      "finished": "Todos os jogos da lista rodaram.",
+      "finishedClosing": "Todos os jogos da lista rodaram. Não havia outro jogo rodando, então o Disactivity foi fechado.",
+      "stoppedTitle": "Fila parada",
+      "nothingStarted": "Nenhum jogo da lista pôde ser iniciado.",
+      "loginNoGames": "A fila não começou porque a lista de jogos não carregou. Confira a conexão e inicie a fila pelo app."
+    }
+  },
+  "tray": {
+    "show": "Mostrar",
+    "quit": "Sair",
+    "running": "Rodando ({{total}})",
+    "stop": "Parar {{name}}",
+    "favorites": "Iniciar favorito",
+    "queueStart": "Iniciar fila: {{name}}",
+    "queueStop": "Parar fila"
+  },
+  "about": {
+    "title": "Sobre",
+    "basedOn": "Baseado no Disactivity, de holasoyender.",
+    "repository": "GitHub",
+    "releases": "Novidades",
+    "reportIssue": "Reportar problema",
+    "original": "Projeto original"
   }
 }

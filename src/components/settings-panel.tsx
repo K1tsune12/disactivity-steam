@@ -5,7 +5,11 @@ import {
     AppWindow,
     ArrowDownToLine,
     ArrowLeft,
+    Bug,
+    ExternalLink,
     FolderOpen,
+    Github,
+    ListOrdered,
     Loader2,
     Moon,
     Play,
@@ -18,6 +22,8 @@ import {
     X,
 } from "lucide-react"
 import { getVersion } from "@tauri-apps/api/app"
+import { invoke } from "@tauri-apps/api/core"
+import { openUrl } from "@tauri-apps/plugin-opener"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +37,7 @@ import {
     removeCustomTimerOption,
     setSettings,
     useSettings,
+    type QueueEndAction,
     type TimerEndAction,
 } from "@/lib/settings"
 import { SOUND_PRESETS, findSoundPreset, pickSoundFile, playSound, soundFileName } from "@/lib/sound"
@@ -39,6 +46,12 @@ import { checkForUpdate, installUpdate, useUpdateStatus } from "@/lib/updater"
 import { cn } from "@/lib/utils"
 
 type SupportedLanguage = "pt-BR" | "en-US" | "es-ES"
+export type SettingsTab = "general" | "timer" | "queue" | "windows" | "autoClose"
+
+const REPO_URL = "https://github.com/K1tsune12/disactivity-steam"
+const UPSTREAM_URL = "https://github.com/holasoyender/disactivity"
+const QUEUE_MINUTES_OPTIONS = [15, 30, 45, 60]
+const QUEUE_BREAK_OPTIONS = [0, 1, 5, 10]
 
 function getSupportedLanguage(language: string): SupportedLanguage {
     const baseLanguage = language.toLowerCase().split("-")[0]
@@ -248,12 +261,119 @@ function UpdatesSection() {
     )
 }
 
+function AboutSection() {
+    const { t } = useTranslation()
+    const [version, setVersion] = useState("")
+
+    useEffect(() => {
+        getVersion().then(setVersion).catch(console.error)
+    }, [])
+
+    const open = (url: string) => {
+        openUrl(url).catch((error) => toast.error(`${error}`))
+    }
+
+    return (
+        <Section title={t("about.title")} description={t("about.basedOn")}>
+            <p className="text-sm text-foreground">
+                Disactivity Steam {version && <span className="text-muted-foreground">v{version}</span>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" className="gap-1.5" onClick={() => open(REPO_URL)}>
+                    <Github className="h-4 w-4" />
+                    {t("about.repository")}
+                </Button>
+                <Button variant="secondary" size="sm" className="gap-1.5" onClick={() => open(`${REPO_URL}/releases`)}>
+                    <ExternalLink className="h-4 w-4" />
+                    {t("about.releases")}
+                </Button>
+                <Button variant="secondary" size="sm" className="gap-1.5" onClick={() => open(`${REPO_URL}/issues`)}>
+                    <Bug className="h-4 w-4" />
+                    {t("about.reportIssue")}
+                </Button>
+                <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => open(UPSTREAM_URL)}>
+                    <ExternalLink className="h-4 w-4" />
+                    {t("about.original")}
+                </Button>
+            </div>
+        </Section>
+    )
+}
+
+/** Choice buttons for a minutes setting plus a field for any other value; a value that
+ *  is not one of the options shows as an extra choice */
+function MinutesChoice({
+    value,
+    options,
+    min,
+    onChange,
+    disabled,
+    label,
+}: {
+    value: number
+    options: number[]
+    min: number
+    onChange: (minutes: number) => void
+    disabled?: boolean
+    label: (minutes: number) => string
+}) {
+    const { t } = useTranslation()
+    const [input, setInput] = useState("")
+    const choices = options.includes(value) ? options : [...options, value].sort((a, b) => a - b)
+    return (
+        <>
+            <ChoiceGroup
+                value={String(value)}
+                onChange={(choice) => onChange(Number(choice))}
+                disabled={disabled}
+                choices={choices.map((minutes) => ({ value: String(minutes), label: label(minutes) }))}
+            />
+            <div className="flex max-w-xs items-center gap-2">
+                <Input
+                    type="number"
+                    min={min}
+                    inputMode="numeric"
+                    value={input}
+                    placeholder={t("settings.queue.customPlaceholder")}
+                    disabled={disabled}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                        const minutes = parseMinutes(input, min)
+                        if (e.key === "Enter" && minutes !== null) {
+                            onChange(minutes)
+                            setInput("")
+                        }
+                    }}
+                    className="h-9 bg-background"
+                />
+                <Button
+                    type="button"
+                    variant="secondary"
+                    className="shrink-0 gap-1.5"
+                    disabled={disabled || parseMinutes(input, min) === null}
+                    onClick={() => {
+                        const minutes = parseMinutes(input, min)
+                        if (minutes !== null) {
+                            onChange(minutes)
+                            setInput("")
+                        }
+                    }}
+                >
+                    <Plus className="h-4 w-4" />
+                    {t("settings.queue.use")}
+                </Button>
+            </div>
+        </>
+    )
+}
+
 interface SettingsPanelProps {
     onClose: () => void
+    initialTab?: SettingsTab
 }
 
 /** Full window settings, below the title bar, organized in tabs */
-export function SettingsPanel({ onClose }: SettingsPanelProps) {
+export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanelProps) {
     const { t, i18n } = useTranslation()
     const settings = useSettings()
     const theme = useTheme()
@@ -262,6 +382,23 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     const [customMinutesInput, setCustomMinutesInput] = useState("")
     const [autoCloseInput, setAutoCloseInput] = useState(String(settings.autoCloseMinutes))
     const timerOff = !settings.questTimerEnabled
+    const queueOff = !settings.queueEnabled
+    // Start with Windows lives in the registry (Run key), not in the app settings
+    const [autostart, setAutostartState] = useState<boolean | null>(null)
+
+    useEffect(() => {
+        invoke<boolean>("get_autostart").then(setAutostartState).catch(console.error)
+    }, [])
+
+    const changeAutostart = (enabled: boolean) => {
+        invoke("set_autostart", { enabled })
+            .then(() => {
+                setAutostartState(enabled)
+                // Starting the queue at sign-in is chosen again after turning autostart back on
+                if (!enabled) setSettings({ startQueueAtLogin: false })
+            })
+            .catch((error) => toast.error(t("settings.windows.autostartError"), { description: `${error}` }))
+    }
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -327,7 +464,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 <h2 className="text-lg font-semibold text-foreground">{t("settings.title")}</h2>
             </div>
 
-            <Tabs defaultValue="general" className="min-h-0 flex-1">
+            <Tabs defaultValue={initialTab} className="min-h-0 flex-1">
                 <div className="px-4 max-sm:px-3">
                     <TabsList className="mx-auto max-w-2xl">
                         <TabsTrigger value="general">
@@ -337,6 +474,10 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                         <TabsTrigger value="timer">
                             <Timer />
                             {t("settings.tabs.timer")}
+                        </TabsTrigger>
+                        <TabsTrigger value="queue">
+                            <ListOrdered />
+                            {t("settings.tabs.queue")}
                         </TabsTrigger>
                         <TabsTrigger value="windows">
                             <AppWindow />
@@ -384,6 +525,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                                 />
                             </Section>
                             <UpdatesSection />
+                            <AboutSection />
                         </TabsContent>
 
                         <TabsContent value="timer" className="space-y-3">
@@ -479,7 +621,70 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                             </Section>
                         </TabsContent>
 
+                        <TabsContent value="queue" className="space-y-3">
+                            <Section title={t("settings.queue.title")} description={t("settings.queue.hint")}>
+                                <SwitchRow
+                                    label={t("settings.queue.enable")}
+                                    description={t("settings.queue.enableHint")}
+                                    checked={settings.queueEnabled}
+                                    onCheckedChange={(checked) => setSettings({ queueEnabled: checked })}
+                                />
+                            </Section>
+
+                            <Section title={t("settings.queue.minutes")} description={t("settings.queue.minutesHint")}>
+                                <MinutesChoice
+                                    value={settings.queueMinutes}
+                                    options={QUEUE_MINUTES_OPTIONS}
+                                    min={1}
+                                    disabled={queueOff}
+                                    onChange={(minutes) => setSettings({ queueMinutes: minutes })}
+                                    label={(minutes) => t("settings.questTimer.minutes", { count: minutes })}
+                                />
+                            </Section>
+
+                            <Section title={t("settings.queue.break")} description={t("settings.queue.breakHint")}>
+                                <MinutesChoice
+                                    value={settings.queueBreakMinutes}
+                                    options={QUEUE_BREAK_OPTIONS}
+                                    min={0}
+                                    disabled={queueOff}
+                                    onChange={(minutes) => setSettings({ queueBreakMinutes: minutes })}
+                                    label={(minutes) =>
+                                        minutes === 0 ? t("settings.queue.noBreak") : t("settings.questTimer.minutes", { count: minutes })
+                                    }
+                                />
+                            </Section>
+
+                            <Section title={t("settings.queue.whenEnds")}>
+                                <ChoiceGroup
+                                    value={settings.queueEndAction}
+                                    onChange={(value) => setSettings({ queueEndAction: value as QueueEndAction })}
+                                    disabled={queueOff}
+                                    choices={(["none", "close"] as const).map((action) => ({
+                                        value: action,
+                                        label: t(`settings.queue.endActions.${action}`),
+                                    }))}
+                                />
+                                <SwitchRow
+                                    label={t("settings.queue.startAtLogin")}
+                                    description={autostart ? t("settings.queue.startAtLoginHint") : t("settings.queue.startAtLoginNeedsAutostart")}
+                                    checked={settings.startQueueAtLogin && autostart === true}
+                                    disabled={queueOff || !autostart}
+                                    onCheckedChange={(checked) => setSettings({ startQueueAtLogin: checked })}
+                                />
+                            </Section>
+                        </TabsContent>
+
                         <TabsContent value="windows" className="space-y-3">
+                            <Section title={t("settings.windows.startup")}>
+                                <SwitchRow
+                                    label={t("settings.windows.autostart")}
+                                    description={t("settings.windows.autostartHint")}
+                                    checked={autostart === true}
+                                    disabled={autostart === null}
+                                    onCheckedChange={changeAutostart}
+                                />
+                            </Section>
                             <Section title={t("settings.windows.title")}>
                                 <SwitchRow
                                     label={t("settings.windows.hideGameWindows")}

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react"
 import { DEFAULT_SOUND } from "@/lib/sound"
 
 export type TimerEndAction = "none" | "stop" | "stopAndClose"
+export type QueueEndAction = "none" | "close"
 
 export interface AppSettings {
     /** Show the quest progress bar on running games */
@@ -25,6 +26,16 @@ export interface AppSettings {
     closeToTray: boolean
     /** Look for a new version once when the app opens and offer to install it */
     checkUpdatesOnStart: boolean
+    /** Queue mode: games run one after another (see lib/queue.ts). Off, nothing of it
+     *  is shown or runs. */
+    queueEnabled: boolean
+    /** How long each queued game runs */
+    queueMinutes: number
+    /** Pause between two queued games (0 = start the next one right away) */
+    queueBreakMinutes: number
+    queueEndAction: QueueEndAction
+    /** Start the queue when Windows opens the app at sign-in (needs autostart) */
+    startQueueAtLogin: boolean
     /** Time (ms) when the app closes itself. Only for this session: kept in
      *  sessionStorage, which survives a page reload but not closing the app */
     autoCloseAt: number | null
@@ -47,6 +58,11 @@ const DEFAULT_SETTINGS: AppSettings = {
     hideGameWindows: false,
     closeToTray: false,
     checkUpdatesOnStart: true,
+    queueEnabled: false,
+    queueMinutes: 15,
+    queueBreakMinutes: 0,
+    queueEndAction: "none",
+    startQueueAtLogin: false,
     autoCloseAt: null,
 }
 
@@ -131,9 +147,10 @@ export function removeCustomTimerOption(minutes: number) {
     })
 }
 
-/** Parse a minutes field, keeping it between 1 and MAX_MINUTES */
-export function parseMinutes(value: string): number | null {
+/** Parse a minutes field, keeping it between `min` (1 by default) and MAX_MINUTES */
+export function parseMinutes(value: string, min = 1): number | null {
+    if (value.trim() === "") return null
     const minutes = Math.round(Number(value))
-    if (!Number.isFinite(minutes) || minutes < 1) return null
+    if (!Number.isFinite(minutes) || minutes < min) return null
     return Math.min(minutes, MAX_MINUTES)
 }

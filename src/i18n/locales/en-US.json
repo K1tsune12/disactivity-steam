@@ -162,7 +162,11 @@
       "hideGameWindows": "Hide game windows from the taskbar",
       "closeToTray": "Close to the system tray",
       "hideGameWindowsHint": "Discord still detects the games, the windows just stay out of the taskbar and Alt+Tab.",
-      "closeToTrayHint": "The close button hides the app. Quit from the tray icon."
+      "closeToTrayHint": "The close button hides the app. Quit from the tray icon.",
+      "startup": "Startup",
+      "autostart": "Start with Windows",
+      "autostartHint": "Opens hidden in the tray when you sign in to Windows.",
+      "autostartError": "Could not change starting with Windows"
     },
     "autoClose": {
       "title": "Close Disactivity",
@@ -194,7 +198,8 @@
       "general": "General",
       "timer": "Timer",
       "windows": "Windows",
-      "autoClose": "Close app"
+      "autoClose": "Close app",
+      "queue": "Queue"
     },
     "translucency": {
       "title": "Transparency",
@@ -203,6 +208,27 @@
       "mica": "Mica",
       "acrylic": "Acrylic",
       "glass": "Glass"
+    },
+    "queue": {
+      "title": "Game queue",
+      "hint": "Runs the games of a list one after another, for example to do several quests in a row.",
+      "enable": "Turn on queue mode",
+      "enableHint": "Shows the queue above the games and a list button on each game. Off, nothing changes in the app.",
+      "minutes": "Time for each game",
+      "minutesHint": "Counted from the game's start, like its progress bar.",
+      "break": "Break between games",
+      "breakHint": "Pause before the next game starts.",
+      "noBreak": "No break",
+      "whenEnds": "When the queue ends",
+      "endActions": {
+        "none": "Do nothing",
+        "close": "Close Disactivity"
+      },
+      "startAtLogin": "Start the queue when Windows opens Disactivity",
+      "startAtLoginHint": "Starts with the selected list.",
+      "startAtLoginNeedsAutostart": "Turn on \"Start with Windows\" in the Windows tab.",
+      "customPlaceholder": "Other time (minutes)",
+      "use": "Use"
     }
   },
   "notifications": {
@@ -242,5 +268,63 @@
       "available": "Version {{version}} available, click to update",
       "failed": "The update failed, click to try again"
     }
+  },
+  "queue": {
+    "defaultName": "My list",
+    "newListName": "List {{number}}",
+    "newList": "New list",
+    "rename": "Rename list",
+    "clear": "Remove all games",
+    "delete": "Delete list",
+    "save": "Save",
+    "cancel": "Cancel",
+    "undo": "Undo",
+    "cleared": "Games removed from {{name}}",
+    "deleted": "List {{name}} deleted",
+    "start": "Start queue",
+    "stop": "Stop queue",
+    "skip": "Skip",
+    "settings": "Queue settings",
+    "expand": "Show list",
+    "collapse": "Hide list",
+    "timing": "{{minutes}} min per game, {{breakMinutes}} min break. The queue only stops games it started.",
+    "timingNoBreak": "{{minutes}} min per game, no break. The queue only stops games it started.",
+    "empty": "Empty list. Use the list button on the games to add them.",
+    "missingGame": "Game {{id}} (not in Discord's list, will be skipped)",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "remove": "Remove from list",
+    "addToList": "Add to list",
+    "removeFromList": "Remove from list (position {{position}})",
+    "status": {
+      "starting": "Starting {{name}}...",
+      "playing": "Running {{name}} ({{position}} of {{total}}), {{time}} left",
+      "break": "Break, {{name}} starts in {{time}}"
+    },
+    "notifications": {
+      "title": "Queue finished",
+      "finished": "Every game in the list has run.",
+      "finishedClosing": "Every game in the list has run. No other game was running, so Disactivity was closed.",
+      "stoppedTitle": "Queue stopped",
+      "nothingStarted": "No game in the list could be started.",
+      "loginNoGames": "The queue didn't start because the games list didn't load. Check your connection and start the queue from the app."
+    }
+  },
+  "tray": {
+    "show": "Show",
+    "quit": "Quit",
+    "running": "Running ({{total}})",
+    "stop": "Stop {{name}}",
+    "favorites": "Start a favorite",
+    "queueStart": "Start queue: {{name}}",
+    "queueStop": "Stop queue"
+  },
+  "about": {
+    "title": "About",
+    "basedOn": "Based on Disactivity, by holasoyender.",
+    "repository": "GitHub",
+    "releases": "What's new",
+    "reportIssue": "Report a problem",
+    "original": "Original project"
   }
 }

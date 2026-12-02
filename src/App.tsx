@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { Toaster } from "@/components/ui/sonner"
 import { Search, RefreshCw, Gamepad2, Loader2, Star, Filter } from "lucide-react"
 import { exit } from "@tauri-apps/plugin-process"
+import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { getSettings, useSettings } from "@/lib/settings"
@@ -16,7 +17,10 @@ import { playSound } from "@/lib/sound"
 import { Translated, type TextKey } from "@/components/translated"
 import { GameCard, getSteamAppIds, isSteamOnly, type Game } from "@/components/game-card"
 import { TitleBar } from "@/components/title-bar"
-import { SettingsPanel } from "@/components/settings-panel"
+import { SettingsPanel, type SettingsTab } from "@/components/settings-panel"
+import { QueuePanel } from "@/components/queue-panel"
+import { useQueueRunner } from "@/hooks/use-queue-runner"
+import { getQueue, toggleQueued, useQueue } from "@/lib/queue"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -73,6 +77,24 @@ function saveTimerHandled(handled: Set<string>) {
 // process ended outside the app (killed in Task Manager, crashed)
 const RUNNING_SYNC_INTERVAL_MS = 10000
 
+// Set once the sign-in launch was handled (window hidden, queue started), so a page
+// reload doesn't do it again
+const LOGIN_HANDLED_KEY = "disactivityLoginHandled"
+
+/** Clicks in the tray menu that the window handles (see update_tray_menu in lib.rs) */
+interface TrayAction {
+    action: "start" | "stop" | "queue"
+    game_id: string
+}
+
+// A Steam store or community link, or a steam:// link, searches for that Steam app
+const STEAM_LINK = /(?:store\.steampowered\.com|steamcommunity\.com)\/app\/(\d+)|steam:\/\/[a-z/]*?\/(\d+)/i
+
+function parseSearchTerm(term: string): { text: string } | { steamAppId: string } {
+    const match = term.match(STEAM_LINK)
+    return match ? { steamAppId: match[1] || match[2] } : { text: term }
+}
+
 /** A callback that never changes identity but always runs the latest version, so the
  *  memoized game cards don't all re-render whenever the app re-renders */
 function useStableCallback<Args extends unknown[], Result>(fn: (...args: Args) => Result) {
@@ -94,6 +116,7 @@ export default function GameLauncher() {
     }, [searchQuery])
     const [steamOnlyFilter, setSteamOnlyFilter] = useState(false)
     const [settingsOpen, setSettingsOpen] = useState(false)
+    const [settingsTab, setSettingsTab] = useState<SettingsTab>("general")
     const settings = useSettings()
     const [games, setGames] = useState<Game[]>([])
     const [currentPage, setCurrentPage] = useState(1)
@@ -103,6 +126,8 @@ export default function GameLauncher() {
     const [loadingGames, setLoadingGames] = useState<Set<string>>(new Set())
     const [favorites, setFavorites] = useState<Set<string>>(new Set())
     const [gameStartTimes, setGameStartTimes] = useState<Map<string, number>>(new Map())
+    // The running games were read from the backend once (they survive a page reload)
+    const [runningSynced, setRunningSynced] = useState(false)
     const mainRef = useRef<HTMLElement>(null)
     const ITEMS_PER_PAGE = 50
 
@@ -209,7 +234,25 @@ export default function GameLauncher() {
     useEffect(() => {
         fetchGames().catch(console.error)
         fetchFavorites().catch(console.error)
-        syncRunningGames().catch(console.error)
+        // Until the running games are known the queue waits (see useQueueRunner `ready`),
+        // so a failed read is retried instead of being taken for "nothing running"
+        let cancelled = false
+        const syncUntilKnown = async () => {
+            while (!cancelled) {
+                try {
+                    await syncRunningGames()
+                    setRunningSynced(true)
+                    return
+                } catch (error) {
+                    console.error("Failed to read the running games:", error)
+                    await new Promise((resolve) => setTimeout(resolve, 2000))
+                }
+            }
+        }
+        void syncUntilKnown()
+        return () => {
+            cancelled = true
+        }
     }, [])
 
     const hasRunningGames = runningGames.size > 0
@@ -263,14 +306,18 @@ export default function GameLauncher() {
         registerSteamFavorites(games.filter((game) => favorites.has(game.id))).catch(console.error)
     }, [games, favorites])
 
-    // Lowercased name, ID and aliases of every game, built once per list instead of on
-    // every search. A line break keeps a term from matching across two fields.
+    // Lowercased name, ID, aliases and Steam app IDs of every game, built once per list
+    // instead of on every search. A line break keeps a term from matching across two fields.
     const searchIndex = useMemo(
         () =>
-            games.map((game) => ({
-                text: [game.name, game.id, ...(game.aliases || [])].join("\n").toLowerCase(),
-                steamOnly: isSteamOnly(game),
-            })),
+            games.map((game) => {
+                const steamAppIds = getSteamAppIds(game)
+                return {
+                    text: [game.name, game.id, ...(game.aliases || []), ...steamAppIds].join("\n").toLowerCase(),
+                    steamAppIds,
+                    steamOnly: isSteamOnly(game),
+                }
+            }),
         [games]
     )
 
@@ -280,12 +327,18 @@ export default function GameLauncher() {
             .split(",")
             .map((term) => term.trim())
             .filter(Boolean)
+            .map(parseSearchTerm)
         if (terms.length === 0 && !steamOnlyFilter) return games
 
         return games.filter((_, index) => {
             const entry = searchIndex[index]
             if (steamOnlyFilter && !entry.steamOnly) return false
-            return terms.length === 0 || terms.some((term) => entry.text.includes(term))
+            return (
+                terms.length === 0 ||
+                terms.some((term) =>
+                    "steamAppId" in term ? entry.steamAppIds.includes(term.steamAppId) : entry.text.includes(term.text)
+                )
+            )
         })
     }, [debouncedQuery, games, searchIndex, steamOnlyFilter])
 
@@ -298,13 +351,14 @@ export default function GameLauncher() {
         fetchGames(true).catch(console.error)
     }
 
-    const handleStartGame = useStableCallback(async (game: Game, selectedExecutable?: string, useSteam: boolean = false) => {
+    /** Resolves to the game's start time, or null if it did not start (used by the queue) */
+    const handleStartGame = useStableCallback(async (game: Game, selectedExecutable?: string, useSteam: boolean = false): Promise<number | null> => {
         const steamAppIds = getSteamAppIds(game)
         if (!useSteam && (!game.executables || game.executables.length === 0)) {
             toast.error(t("toast.cannotStartGame.title"), {
                 description: t("toast.cannotStartGame.noExecutables"),
             })
-            return
+            return null
         }
 
         setLoadingGames((prev) => new Set(prev).add(game.id))
@@ -330,10 +384,12 @@ export default function GameLauncher() {
             if (response.needs_discord_restart) {
                 showDiscordRestartToast({ key: "toast.discordRestartNeeded.description", values: { name: game.name } })
             }
+            return response.started_at
         } catch (error) {
             toast.error(t("toast.failedToStartGame.title"), {
                 description: `${error}`,
             })
+            return null
         } finally {
             setLoadingGames((prev) => {
                 const next = new Set(prev)
@@ -397,9 +453,12 @@ export default function GameLauncher() {
         await exit(0)
     }
 
-    // Quest timer end: notify, then stop the game and maybe close the app, once per run
+    // Quest timer end: notify, then stop the game and maybe close the app, once per run.
+    // `notifyOnly` for a game the queue started and is playing: the queue decides when it
+    // stops, so the timer's stop or close action would cut its turn short. While a queue
+    // runs, the app is never closed by a timer (the queue has its own end action).
     const timerHandled = useRef<Set<string>>(readTimerHandled())
-    const handleTimerEnd = async (gameId: string) => {
+    const handleTimerEnd = async (gameId: string, notifyOnly: boolean) => {
         const current = getSettings()
         if (current.soundOnTimerEnd) {
             playSound(current.timerSound).catch(console.error)
@@ -407,7 +466,7 @@ export default function GameLauncher() {
         const name = games.find((g) => g.id === gameId)?.name || "Game"
         const minutes = current.questTimerMinutes
 
-        if (current.timerEndAction === "none") {
+        if (current.timerEndAction === "none" || notifyOnly) {
             if (current.notifyOnTimerEnd) {
                 await notify(name, { key: "notifications.timerEnd.body", values: { count: minutes } })
             }
@@ -416,7 +475,7 @@ export default function GameLauncher() {
 
         await handleStopGame(gameId)
         const stillRunning = await invoke<RunningGameInfo[]>("get_running_games")
-        if (current.timerEndAction === "stopAndClose" && stillRunning.length === 0) {
+        if (current.timerEndAction === "stopAndClose" && stillRunning.length === 0 && !getQueue().run) {
             await closeApp(name, { key: "notifications.appClosed.timerEnd", values: { count: minutes } })
         } else if (current.notifyOnTimerEnd) {
             await notify(name, { key: "notifications.timerEnd.stopped", values: { count: minutes } })
@@ -427,12 +486,16 @@ export default function GameLauncher() {
         if (!settings.questTimerEnabled) return
         const timerMs = settings.questTimerMinutes * 60 * 1000
         const interval = setInterval(() => {
+            const queueRun = getQueue().run
             gameStartTimes.forEach((startTime, gameId) => {
                 const key = `${gameId}:${startTime}`
                 if (Date.now() - startTime < timerMs || timerHandled.current.has(key)) return
                 timerHandled.current.add(key)
                 saveTimerHandled(timerHandled.current)
-                handleTimerEnd(gameId).catch(console.error)
+                // A game that was already running when its turn came keeps its timer action
+                const playedByQueue =
+                    queueRun?.phase === "playing" && queueRun.gameId === gameId && queueRun.startedByQueue
+                handleTimerEnd(gameId, playedByQueue).catch(console.error)
             })
         }, 5000)
         return () => clearInterval(interval)
@@ -484,6 +547,150 @@ export default function GameLauncher() {
             })
         }
     })
+
+    const gamesById = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
+
+    // Starts a game the way a click on its Run button does
+    const startGameDefault = useStableCallback((game: Game) => handleStartGame(game, undefined, isSteamOnly(game)))
+
+    // Queue mode: saved lists played one game after another (lib/queue.ts)
+    const queue = useQueue()
+    const activeQueueList = queue.lists.find((list) => list.id === queue.activeListId) ?? queue.lists[0]
+    const queuePositions = useMemo(
+        () => new Map(activeQueueList.items.map((gameId, index) => [gameId, index + 1])),
+        [activeQueueList]
+    )
+    // An empty games list (download failed with no saved list) would make the queue skip
+    // every game and report it finished, so it waits for the list too
+    const queueReady = !isLoading && runningSynced && games.length > 0
+
+    const handleQueueFinished = useStableCallback(async (played: number) => {
+        if (played === 0) {
+            // Every game was missing or failed to start (each failure already showed why)
+            await notify({ key: "queue.notifications.stoppedTitle" }, { key: "queue.notifications.nothingStarted" })
+            return
+        }
+        const current = getSettings()
+        if (current.soundOnTimerEnd) playSound(current.timerSound).catch(console.error)
+        const stillRunning = await invoke<RunningGameInfo[]>("get_running_games")
+        if (current.queueEndAction === "close" && stillRunning.length === 0) {
+            await closeApp({ key: "queue.notifications.title" }, { key: "queue.notifications.finishedClosing" })
+        } else {
+            await notify({ key: "queue.notifications.title" }, { key: "queue.notifications.finished" })
+        }
+    })
+
+    const queueControls = useQueueRunner({
+        enabled: settings.queueEnabled,
+        ready: queueReady,
+        games,
+        runningGames,
+        gameStartTimes,
+        startGame: startGameDefault,
+        stopGame: handleStopGame,
+        refreshRunning: async () => {
+            const running = await invoke<RunningGameInfo[]>("get_running_games")
+            syncRunningGames().catch(console.error)
+            return new Map(running.map((game) => [game.id, game.started_at]))
+        },
+        onFinished: (played) => void handleQueueFinished(played).catch(console.error),
+    })
+
+    const openSettings = (tab: SettingsTab) => {
+        setSettingsTab(tab)
+        setSettingsOpen(true)
+    }
+
+    // Started by Windows at sign-in: stay in the tray, and start the queue if asked to
+    const [startQueueOnLogin, setStartQueueOnLogin] = useState(false)
+    useEffect(() => {
+        invoke<boolean>("launched_at_login")
+            .then((atLogin) => {
+                if (!atLogin) return
+                try {
+                    if (sessionStorage.getItem(LOGIN_HANDLED_KEY)) return
+                    sessionStorage.setItem(LOGIN_HANDLED_KEY, "1")
+                } catch {
+                    // Without storage a reload would handle it again, which is harmless
+                }
+                getCurrentWindow().hide().catch(console.error)
+                const current = getSettings()
+                if (current.queueEnabled && current.startQueueAtLogin) setStartQueueOnLogin(true)
+            })
+            .catch(console.error)
+    }, [])
+    useEffect(() => {
+        if (!startQueueOnLogin) return
+        if (queueReady) {
+            setStartQueueOnLogin(false)
+            queueControls.start().catch(console.error)
+        } else if (!isLoading && games.length === 0) {
+            // The games list didn't load (no connection yet, no saved list): give up rather
+            // than starting later, when the user refreshes the list for another reason
+            setStartQueueOnLogin(false)
+            notify({ key: "queue.notifications.stoppedTitle" }, { key: "queue.notifications.loginNoGames" }).catch(console.error)
+        }
+    }, [startQueueOnLogin, queueReady, queueControls, isLoading, games.length])
+
+    // Tray menu: running games to stop, favorites to start and the queue, in the app language
+    const favoriteIds = [...favorites].join(",")
+    const runningIds = [...runningGames].join(",")
+    const loadingIds = [...loadingGames].join(",")
+    // Stop is always available; Start only once the queue can start (like the panel button)
+    const queueTrayText = !settings.queueEnabled
+        ? null
+        : queue.run
+            ? t("tray.queueStop")
+            : queueReady && !queueControls.busy && activeQueueList.items.length > 0
+                ? t("tray.queueStart", { name: activeQueueList.name || t("queue.defaultName") })
+                : null
+    useEffect(() => {
+        const nameOf = (gameId: string) => gamesById.get(gameId)?.name || gameId
+        const running = runningIds ? runningIds.split(",") : []
+        const loading = new Set(loadingIds ? loadingIds.split(",") : [])
+        invoke("update_tray_menu", {
+            data: {
+                show: t("tray.show"),
+                quit: t("tray.quit"),
+                running_title: t("tray.running", { total: running.length }),
+                running: running.map((gameId) => ({
+                    id: gameId,
+                    text: t("tray.stop", { name: nameOf(gameId) }),
+                    enabled: !loading.has(gameId),
+                })),
+                favorites_title: t("tray.favorites"),
+                favorites: (favoriteIds ? favoriteIds.split(",") : [])
+                    .filter((gameId) => gamesById.has(gameId))
+                    .map((gameId) => ({
+                        id: gameId,
+                        text: nameOf(gameId),
+                        enabled: !running.includes(gameId) && !loading.has(gameId),
+                    }))
+                    .sort((a, b) => a.text.localeCompare(b.text)),
+                queue: queueTrayText,
+            },
+        }).catch(console.error)
+    }, [gamesById, favoriteIds, runningIds, loadingIds, queueTrayText, t])
+
+    const handleTrayAction = useStableCallback((action: TrayAction) => {
+        if (action.action === "stop") {
+            if (runningGames.has(action.game_id)) handleStopGame(action.game_id).catch(console.error)
+        } else if (action.action === "start") {
+            const game = gamesById.get(action.game_id)
+            if (game && !runningGames.has(game.id) && !loadingGames.has(game.id)) {
+                startGameDefault(game).catch(console.error)
+            }
+        } else if (action.action === "queue" && getSettings().queueEnabled && queueReady) {
+            const step = getQueue().run ? queueControls.stop() : queueControls.start()
+            step.catch(console.error)
+        }
+    })
+    useEffect(() => {
+        const unlisten = listen<TrayAction>("tray-action", (event) => handleTrayAction(event.payload))
+        return () => {
+            unlisten.then((stop) => stop()).catch(console.error)
+        }
+    }, [])
 
     // Separate favorites and non-favorites from filtered games
     const { favoriteGames, nonFavoriteGames } = useMemo(() => {
@@ -544,9 +751,12 @@ export default function GameLauncher() {
             <TitleBar
                 runningGames={runningGamesInfo}
                 onStopGame={handleStopGame}
-                onOpenSettings={() => setSettingsOpen((open) => !open)}
+                onOpenSettings={() => {
+                    setSettingsTab("general")
+                    setSettingsOpen((open) => !open)
+                }}
             />
-            {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+            {settingsOpen && <SettingsPanel initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
 
             <ScrollArea className="flex-1 mt-10">
                 <main ref={mainRef} className="mx-5 pb-5 overflow-hidden max-sm:mx-2 max-sm:pb-3">
@@ -599,6 +809,15 @@ export default function GameLauncher() {
                         </div>
                     ) : (
                         <>
+                            {settings.queueEnabled && (
+                                <QueuePanel
+                                    gamesById={gamesById}
+                                    controls={queueControls}
+                                    ready={queueReady}
+                                    onOpenSettings={() => openSettings("queue")}
+                                />
+                            )}
+
                             {/* Favorites Section */}
                             {favoriteGames.length > 0 && (
                                 <div className="mb-4">
@@ -619,6 +838,8 @@ export default function GameLauncher() {
                                                 onStart={handleStartGame}
                                                 onStop={handleStopGame}
                                                 onToggleFavorite={handleToggleFavorite}
+                                                queuePosition={queuePositions.get(game.id) ?? 0}
+                                                onToggleQueue={settings.queueEnabled ? toggleQueued : undefined}
                                             />
                                         ))}
                                     </div>
@@ -640,6 +861,8 @@ export default function GameLauncher() {
                                             onStart={handleStartGame}
                                             onStop={handleStopGame}
                                             onToggleFavorite={handleToggleFavorite}
+                                            queuePosition={queuePositions.get(game.id) ?? 0}
+                                            onToggleQueue={settings.queueEnabled ? toggleQueued : undefined}
                                         />
                                     ))
                                 ) : filteredGames.length === 0 ? (

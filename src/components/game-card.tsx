@@ -3,7 +3,7 @@
 import { useState, useEffect, memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
-import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2 } from "lucide-react"
+import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSettings } from "@/lib/settings"
 import {
@@ -59,17 +59,21 @@ interface GameCardProps {
     onStart: (game: Game, selectedExecutable?: string, useSteam?: boolean) => void
     onStop: (gameId: string) => void
     onToggleFavorite: (gameId: string) => void
+    /** Position in the active queue list (1-based), 0 if not in it */
+    queuePosition?: number
+    /** Only given in queue mode; without it the queue button is not shown */
+    onToggleQueue?: (gameId: string) => void
 }
 
-function getGameIconUrl(game: Game, size: number = 64): string {
+export function getGameIconUrl(game: Game, size: number = 64): string {
     if (game.icon_hash) {
         return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png?size=${size}&keep_aspect_ratio=false`
     }
     return "https://cdn.discordapp.com/embed/avatars/0.png"
 }
 
-function formatElapsedTime(ms: number): string {
-    const totalSeconds = Math.floor(ms / 1000)
+export function formatElapsedTime(ms: number): string {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000))
     const hours = Math.floor(totalSeconds / 3600)
     const minutes = Math.floor((totalSeconds % 3600) / 60)
     const seconds = totalSeconds % 60
@@ -80,7 +84,7 @@ function formatElapsedTime(ms: number): string {
 
 // Memoized: the app re-renders on every key typed in the search and every game start or
 // stop, and only the cards whose own props changed need to follow
-export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, onStart, onStop, onToggleFavorite }: GameCardProps) {
+export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, onStart, onStop, onToggleFavorite, queuePosition = 0, onToggleQueue }: GameCardProps) {
     const { t } = useTranslation()
     const [elapsed, setElapsed] = useState(0)
 
@@ -201,6 +205,32 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                     </div>
                 )}
             </div>
+
+            {onToggleQueue && (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            className="shrink-0 h-8 w-8 max-sm:h-7 max-sm:w-7"
+                            onClick={() => onToggleQueue(game.id)}
+                            aria-pressed={queuePosition > 0}
+                            aria-label={queuePosition > 0 ? t("queue.removeFromList", { position: queuePosition }) : t("queue.addToList")}
+                        >
+                            {queuePosition > 0 ? (
+                                <span className="min-w-5 rounded bg-primary px-1 text-xs font-semibold text-primary-foreground">
+                                    {queuePosition}
+                                </span>
+                            ) : (
+                                <ListPlus className="h-4 w-4 text-muted-foreground" />
+                            )}
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                        {queuePosition > 0 ? t("queue.removeFromList", { position: queuePosition }) : t("queue.addToList")}
+                    </TooltipContent>
+                </Tooltip>
+            )}
 
             <Tooltip>
                 <TooltipTrigger asChild>
