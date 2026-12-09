@@ -36,6 +36,9 @@ export interface AppSettings {
     queueEndAction: QueueEndAction
     /** Start the queue when Windows opens the app at sign-in (needs autostart) */
     startQueueAtLogin: boolean
+    /** The Running and Favorites sections of the game list are folded to their header */
+    runningCollapsed: boolean
+    favoritesCollapsed: boolean
     /** Time (ms) when the app closes itself. Only for this session: kept in
      *  sessionStorage, which survives a page reload but not closing the app */
     autoCloseAt: number | null
@@ -63,6 +66,8 @@ const DEFAULT_SETTINGS: AppSettings = {
     queueBreakMinutes: 0,
     queueEndAction: "none",
     startQueueAtLogin: false,
+    runningCollapsed: false,
+    favoritesCollapsed: false,
     autoCloseAt: null,
 }
 

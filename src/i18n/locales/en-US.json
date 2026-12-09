@@ -21,6 +21,9 @@
     "add": "Add to favorites",
     "remove": "Remove from favorites"
   },
+  "running": {
+    "title": "Running now"
+  },
   "gameCard": {
     "running": "Running",
     "executables": "Executables",
@@ -35,6 +38,7 @@
     "of": "of"
   },
   "footer": {
+    "running": "{{count}} running",
     "favorite": "favorite",
     "favorites": "favorites",
     "showing": "Showing",

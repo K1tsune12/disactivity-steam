@@ -1,18 +1,18 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react"
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { invoke } from "@tauri-apps/api/core"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { Toaster } from "@/components/ui/sonner"
-import { Search, RefreshCw, Gamepad2, Loader2, Star, Filter } from "lucide-react"
+import { Search, RefreshCw, Gamepad2, Loader2, Star, Filter, Play, ChevronDown } from "lucide-react"
 import { exit } from "@tauri-apps/plugin-process"
 import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { getSettings, useSettings } from "@/lib/settings"
+import { getSettings, setSettings, useSettings } from "@/lib/settings"
 import { playSound } from "@/lib/sound"
 import { Translated, type TextKey } from "@/components/translated"
 import { GameCard, getSteamAppIds, isSteamOnly, type Game } from "@/components/game-card"
@@ -103,6 +103,52 @@ function useStableCallback<Args extends unknown[], Result>(fn: (...args: Args) =
         ref.current = fn
     })
     return useCallback((...args: Args) => ref.current(...args), [])
+}
+
+/** A titled group of game cards above the main list. Clicking the header folds it to
+ *  just the header; the choice is saved by the caller. */
+function ListSection({
+    id,
+    icon,
+    title,
+    count,
+    collapsed,
+    onToggle,
+    children,
+}: {
+    id: string
+    icon: ReactNode
+    title: string
+    count: number
+    collapsed: boolean
+    onToggle: () => void
+    children: ReactNode
+}) {
+    const contentId = `section-${id}`
+    return (
+        <section className="mb-4" data-section={id}>
+            <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={!collapsed}
+                aria-controls={contentId}
+                className="group flex w-full items-center gap-2 mb-2 rounded-md px-1 -mx-1 py-0.5 text-left hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+                {icon}
+                <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+                <span className="text-xs text-muted-foreground">({count})</span>
+                <ChevronDown
+                    className={`ml-auto h-4 w-4 text-muted-foreground transition-transform group-hover:text-foreground ${collapsed ? "-rotate-90" : ""}`}
+                />
+            </button>
+            {!collapsed && (
+                <div id={contentId} className="space-y-1">
+                    {children}
+                </div>
+            )}
+            <Separator className="my-4" />
+        </section>
+    )
 }
 
 export default function GameLauncher() {
@@ -714,12 +760,46 @@ export default function GameLauncher() {
         }
     }, [])
 
+    // Running games go on top whatever the search, first started first, so they are
+    // always one glance away. They leave the favorites and the paged list meanwhile.
+    const runningList = useMemo(
+        () =>
+            [...runningGames]
+                .map((gameId) => gamesById.get(gameId))
+                .filter((game): game is Game => game !== undefined)
+                .sort((a, b) => (gameStartTimes.get(a.id) ?? 0) - (gameStartTimes.get(b.id) ?? 0)),
+        [runningGames, gamesById, gameStartTimes]
+    )
+
     // Separate favorites and non-favorites from filtered games
     const { favoriteGames, nonFavoriteGames } = useMemo(() => {
-        const favs = filteredGames.filter((game) => favorites.has(game.id))
-        const nonFavs = filteredGames.filter((game) => !favorites.has(game.id))
+        const idle = filteredGames.filter((game) => !runningGames.has(game.id))
+        const favs = idle.filter((game) => favorites.has(game.id))
+        const nonFavs = idle.filter((game) => !favorites.has(game.id))
         return { favoriteGames: favs, nonFavoriteGames: nonFavs }
-    }, [filteredGames, favorites])
+    }, [filteredGames, favorites, runningGames])
+
+    // The page may end up past the last one when running games leave the list
+    useEffect(() => {
+        const lastPage = Math.max(1, Math.ceil(nonFavoriteGames.length / ITEMS_PER_PAGE))
+        if (currentPage > lastPage) setCurrentPage(lastPage)
+    }, [nonFavoriteGames.length, currentPage])
+
+    const renderCard = (game: Game) => (
+        <GameCard
+            key={game.id}
+            game={game}
+            isRunning={runningGames.has(game.id)}
+            isLoading={loadingGames.has(game.id)}
+            isFavorite={favorites.has(game.id)}
+            startTime={gameStartTimes.get(game.id)}
+            onStart={handleStartGame}
+            onStop={handleStopGame}
+            onToggleFavorite={handleToggleFavorite}
+            queuePosition={queuePositions.get(game.id) ?? 0}
+            onToggleQueue={settings.queueEnabled ? toggleQueued : undefined}
+        />
+    )
 
     // Pagination only applies to non-favorite games
     const totalPages = Math.ceil(nonFavoriteGames.length / ITEMS_PER_PAGE)
@@ -840,53 +920,38 @@ export default function GameLauncher() {
                                 />
                             )}
 
+                            {/* Running Section */}
+                            {runningList.length > 0 && (
+                                <ListSection
+                                    id="running"
+                                    icon={<Play className="h-4 w-4 text-green-500 fill-green-500" />}
+                                    title={t("running.title")}
+                                    count={runningList.length}
+                                    collapsed={settings.runningCollapsed}
+                                    onToggle={() => setSettings({ runningCollapsed: !settings.runningCollapsed })}
+                                >
+                                    {runningList.map(renderCard)}
+                                </ListSection>
+                            )}
+
                             {/* Favorites Section */}
                             {favoriteGames.length > 0 && (
-                                <div className="mb-4">
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                                        <h2 className="text-sm font-semibold text-foreground">{t("favorites.title")}</h2>
-                                        <span className="text-xs text-muted-foreground">({favoriteGames.length})</span>
-                                    </div>
-                                    <div className="space-y-1">
-                                        {favoriteGames.map((game) => (
-                                            <GameCard
-                                                key={game.id}
-                                                game={game}
-                                                isRunning={runningGames.has(game.id)}
-                                                isLoading={loadingGames.has(game.id)}
-                                                isFavorite={true}
-                                                startTime={gameStartTimes.get(game.id)}
-                                                onStart={handleStartGame}
-                                                onStop={handleStopGame}
-                                                onToggleFavorite={handleToggleFavorite}
-                                                queuePosition={queuePositions.get(game.id) ?? 0}
-                                                onToggleQueue={settings.queueEnabled ? toggleQueued : undefined}
-                                            />
-                                        ))}
-                                    </div>
-                                    <Separator className="my-4" />
-                                </div>
+                                <ListSection
+                                    id="favorites"
+                                    icon={<Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />}
+                                    title={t("favorites.title")}
+                                    count={favoriteGames.length}
+                                    collapsed={settings.favoritesCollapsed}
+                                    onToggle={() => setSettings({ favoritesCollapsed: !settings.favoritesCollapsed })}
+                                >
+                                    {favoriteGames.map(renderCard)}
+                                </ListSection>
                             )}
 
                             {/* Game list */}
                             <div className="space-y-1">
                                 {paginatedGames.length > 0 ? (
-                                    paginatedGames.map((game) => (
-                                        <GameCard
-                                            key={game.id}
-                                            game={game}
-                                            isRunning={runningGames.has(game.id)}
-                                            isLoading={loadingGames.has(game.id)}
-                                            isFavorite={favorites.has(game.id)}
-                                            startTime={gameStartTimes.get(game.id)}
-                                            onStart={handleStartGame}
-                                            onStop={handleStopGame}
-                                            onToggleFavorite={handleToggleFavorite}
-                                            queuePosition={queuePositions.get(game.id) ?? 0}
-                                            onToggleQueue={settings.queueEnabled ? toggleQueued : undefined}
-                                        />
-                                    ))
+                                    paginatedGames.map(renderCard)
                                 ) : filteredGames.length === 0 ? (
                                     <div className="text-center py-12 text-muted-foreground">
                                         <Gamepad2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
@@ -970,6 +1035,9 @@ export default function GameLauncher() {
                             <div className="mt-4 text-center text-sm text-muted-foreground wrap-break-word max-sm:text-xs">
                                 {filteredGames.length > 0 ? (
                                     <>
+                                        {runningList.length > 0 && (
+                                            <span>{t("footer.running", { count: runningList.length })} • </span>
+                                        )}
                                         {favoriteGames.length > 0 && (
                                             <span>{favoriteGames.length} {favoriteGames.length !== 1 ? t("footer.favorites") : t("footer.favorite")} • </span>
                                         )}

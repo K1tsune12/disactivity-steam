@@ -21,6 +21,9 @@
     "add": "Adicionar aos favoritos",
     "remove": "Remover dos favoritos"
   },
+  "running": {
+    "title": "Rodando agora"
+  },
   "gameCard": {
     "running": "Em execução",
     "executables": "Executáveis",
@@ -39,6 +42,7 @@
     "of": "de"
   },
   "footer": {
+    "running": "{{count}} rodando",
     "favorite": "favorito",
     "favorites": "favoritos",
     "showing": "Exibindo",
