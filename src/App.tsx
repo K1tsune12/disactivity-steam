@@ -53,24 +53,36 @@ interface RunningGameInfo {
     started_at: number
 }
 
-// Timer ends already handled, kept for the session so a page reload (right click >
-// Reload) doesn't notify or stop the same game twice
+// Timer ends already handled (game id -> start time), kept across a page reload and across
+// an app restart that takes the running games over, so the same run isn't notified or
+// stopped twice. A taken-over game's start time comes from Windows and can differ from the
+// one the old app recorded by a few milliseconds, hence the tolerance.
 const TIMER_HANDLED_KEY = "disactivityTimerHandled"
+const SAME_RUN_TOLERANCE_MS = 60 * 1000
 
-function readTimerHandled(): Set<string> {
+function readTimerHandled(): Map<string, number> {
     try {
-        return new Set(JSON.parse(sessionStorage.getItem(TIMER_HANDLED_KEY) || "[]"))
+        const stored = JSON.parse(localStorage.getItem(TIMER_HANDLED_KEY) || "{}")
+        if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+            return new Map(Object.entries(stored).filter((entry): entry is [string, number] => typeof entry[1] === "number"))
+        }
     } catch {
-        return new Set()
+        // Start fresh
+    }
+    return new Map()
+}
+
+function saveTimerHandled(handled: Map<string, number>) {
+    try {
+        localStorage.setItem(TIMER_HANDLED_KEY, JSON.stringify(Object.fromEntries(handled)))
+    } catch {
+        // Only matters after a reload or restart
     }
 }
 
-function saveTimerHandled(handled: Set<string>) {
-    try {
-        sessionStorage.setItem(TIMER_HANDLED_KEY, JSON.stringify([...handled]))
-    } catch {
-        // Only matters after a reload
-    }
+function wasTimerHandled(handled: Map<string, number>, gameId: string, startTime: number) {
+    const handledStart = handled.get(gameId)
+    return handledStart !== undefined && Math.abs(handledStart - startTime) < SAME_RUN_TOLERANCE_MS
 }
 
 // How often the running games are checked against the backend, to drop games whose
@@ -510,7 +522,7 @@ export default function GameLauncher() {
     // `notifyOnly` for a game the queue started and is playing: the queue decides when it
     // stops, so the timer's stop or close action would cut its turn short. While a queue
     // runs, the app is never closed by a timer (the queue has its own end action).
-    const timerHandled = useRef<Set<string>>(readTimerHandled())
+    const timerHandled = useRef<Map<string, number>>(readTimerHandled())
     const handleTimerEnd = async (gameId: string, notifyOnly: boolean) => {
         const current = getSettings()
         if (current.soundOnTimerEnd) {
@@ -541,9 +553,12 @@ export default function GameLauncher() {
         const interval = setInterval(() => {
             const queueRun = getQueue().run
             gameStartTimes.forEach((startTime, gameId) => {
-                const key = `${gameId}:${startTime}`
-                if (Date.now() - startTime < timerMs || timerHandled.current.has(key)) return
-                timerHandled.current.add(key)
+                if (Date.now() - startTime < timerMs || wasTimerHandled(timerHandled.current, gameId, startTime)) return
+                // Keep only the games still running, so the stored list doesn't grow
+                for (const id of [...timerHandled.current.keys()]) {
+                    if (!gameStartTimes.has(id)) timerHandled.current.delete(id)
+                }
+                timerHandled.current.set(gameId, startTime)
                 saveTimerHandled(timerHandled.current)
                 // A game that was already running when its turn came keeps its timer action
                 const playedByQueue =
