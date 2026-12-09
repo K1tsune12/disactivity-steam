@@ -35,7 +35,8 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 🎮 **Thousands of games**: browse and search Discord's whole detectable games list
 - 🧩 **Steam library mode**: run games that have no executable on Discord's list, as long as they have a Steam ID
 - 💾 **No download needed**: the game does not need to be installed, and it does not need to be in your Steam account
-- ⭐ **Favorites**: favorite Steam games are prepared when the app opens, so one Discord restart covers all of them
+- ▶️ **Running now**: the games you start move to a section at the top of the list, oldest first
+- ⭐ **Favorites**: favorite Steam games are prepared when the app opens, so one Discord restart covers all of them. The Running now and Favorites sections can be folded
 - ⏱️ **Quest timer**: progress bar for quests of 15, 30, 45 or 60 minutes, or any length you add, with a notification and an optional action when it ends (stop the game, or stop it and close the app)
 - 📋 **Queue mode**: play saved lists of games one after another, each for the time you choose, with optional breaks. Off by default
 - 🔌 **Scheduled close**: close Disactivity after a number of minutes, independent from the games
@@ -43,11 +44,11 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 🧹 **Clean taskbar**: optionally hide the fake game windows from the taskbar and Alt+Tab
 - 📌 **System tray**: stop running games, start favorites and control the queue from the tray icon, with an option to close to the tray instead of quitting
 - 🚀 **Start with Windows**: start hidden in the tray at sign-in, and optionally start the queue
-- 🔄 **Updates**: the installer and the portable exe both update themselves from this repository's releases, after asking you
+- 🔄 **Updates**: the installer and the portable exe both update themselves from this repository's releases, after asking you. Running games keep running through an update
 - 🎨 **Appearance**: light or dark theme, a main color of your choice and transparency effects
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
 - 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
-- 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app, and leftovers from a crash (including fake games still running) are removed on the next launch
+- 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app. If the app crashes or is killed, the next launch takes over the fake games that are still running, timers included, and removes the rest
 - 🌐 **Languages**: Portuguese (Brazil), English and Spanish, chosen in Settings or taken from the system
 
 ## 📸 Screenshots
@@ -126,7 +127,7 @@ When you run one of these games, Disactivity Steam:
 3. Starts the fake process from `<game folder>/_disactivity/`
 4. When you stop the game (or unfavorite it, or close the app), removes exactly what it created
 
-What was created is also saved to `%APPDATA%\disactivity\disactivity_steam_sessions.json`, so if the app is killed or crashes, the next launch cleans it up. While games are running, the app checks every minute that its entries are still there and puts them back if Steam rewrote its files.
+What was created is also saved to `%APPDATA%\disactivity\disactivity_steam_sessions.json`, so if the app is killed or crashes, the next launch takes over the games that are still running and cleans up the rest. While games are running, the app checks every minute that its entries are still there and puts them back if Steam rewrote its files.
 
 ## 🔧 Building from source
 
@@ -194,6 +195,8 @@ disactivity-steam/
 - Steam games filter, and search by Steam ID or link
 - Automatic updates from this fork's releases, for the installer and the portable exe, after asking
 - Queue mode with saved lists
+- Running games shown on top, foldable Running now and Favorites sections
+- Games left running by a crash or an update are taken over instead of stopped
 - Tray menu with running games, favorites and the queue
 - Start with Windows
 - Choice of main color
