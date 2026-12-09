@@ -32,9 +32,98 @@ const SLAVE_HIDE_WINDOW_ENV: &str = "DISACTIVITY_HIDE_WINDOW";
 // How often fake Steam installs are checked and repaired (see repair_steam_installs)
 const STEAM_REPAIR_INTERVAL_SECS: u64 = 60;
 
+/// A game's process: started by this session, or left running by an earlier one
+/// (see adopt_stale_games)
+enum GameProcess {
+    Spawned(Child),
+    Adopted(AdoptedProcess),
+}
+
+impl GameProcess {
+    /// Kill the process and wait for it to end
+    fn kill(&mut self) {
+        match self {
+            GameProcess::Spawned(child) => {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            GameProcess::Adopted(process) => process.kill(),
+        }
+    }
+
+    /// Whether the process ended (an error also counts as ended)
+    fn has_exited(&mut self) -> bool {
+        match self {
+            GameProcess::Spawned(child) => !matches!(child.try_wait(), Ok(None)),
+            GameProcess::Adopted(process) => process.has_exited(),
+        }
+    }
+}
+
+/// Handle of a process this session did not start. Kept as a number so the app state
+/// stays Send; closed when dropped.
+struct AdoptedProcess(usize);
+
+impl AdoptedProcess {
+    fn open(pid: u32) -> Option<Self> {
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        };
+        let access = PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let handle = unsafe { OpenProcess(access, 0, pid) };
+        (handle as usize != 0).then_some(AdoptedProcess(handle as usize))
+    }
+
+    fn handle(&self) -> windows_sys::Win32::Foundation::HANDLE {
+        self.0 as windows_sys::Win32::Foundation::HANDLE
+    }
+
+    /// When the process started, in Unix ms
+    fn started_at(&self) -> Option<i64> {
+        // FILETIME counts 100 ns steps since 1601
+        const UNIX_EPOCH_MS: u64 = 11_644_473_600_000;
+        let created = process_creation_time(self.handle())? / 10_000;
+        created.checked_sub(UNIX_EPOCH_MS).map(|ms| ms as i64)
+    }
+
+    fn kill(&self) {
+        use windows_sys::Win32::System::Threading::{TerminateProcess, WaitForSingleObject};
+        unsafe {
+            TerminateProcess(self.handle(), 1);
+            WaitForSingleObject(self.handle(), 5000);
+        }
+    }
+
+    fn has_exited(&self) -> bool {
+        use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        unsafe { WaitForSingleObject(self.handle(), 0) != WAIT_TIMEOUT }
+    }
+}
+
+impl Drop for AdoptedProcess {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.handle());
+        }
+    }
+}
+
+/// When a process was created, as a FILETIME value
+fn process_creation_time(process: windows_sys::Win32::Foundation::HANDLE) -> Option<u64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
+        return None;
+    }
+    Some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
+}
+
 /// Tracks a running game process
 struct RunningGame {
-    process: Child,
+    process: GameProcess,
     temp_dir: PathBuf,
     /// Started in Steam library mode (`temp_dir` is the sim dir inside the install)
     steam: bool,
@@ -590,52 +679,150 @@ fn undo_steam_install(install: &SteamInstall) {
     }
 }
 
-/// Undo leftovers from a session that did not stop cleanly (crash, killed app)
-fn cleanup_stale_steam_installs() {
-    let Some(content) = steam_sessions_path().and_then(|p| fs::read_to_string(p).ok()) else {
-        return;
-    };
-    let installs: HashMap<String, SteamInstall> = serde_json::from_str(&content).unwrap_or_default();
-    if !installs.is_empty() {
-        let _ = Command::new("taskkill")
-            .args(["/IM", STEAM_SIM_EXE_NAME, "/F"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        for install in installs.values() {
-            undo_steam_install(install);
-        }
-    }
-    save_steam_installs(&HashMap::new());
+/// Normalized form of a Windows path for comparisons: backslashes, lower case
+fn path_key(path: &str) -> String {
+    path.trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase()
 }
 
-/// Kill fake game processes left in the temp folder by a session that did not exit
-/// cleanly. That folder is removed on a clean exit, so it only exists here after a crash
-/// or a killed app (and single-instance rules out another Disactivity using it).
-/// Runs before the window opens, which costs a second or two only after a crash: in the
-/// background it could kill or delete a game started right away.
-fn cleanup_stale_games() {
-    let temp_base = std::env::temp_dir().join("disactivity");
-    if !temp_base.exists() {
+/// Kill processes by ID, for leftovers that can't be taken over
+fn kill_pids(pids: &[u32]) {
+    if pids.is_empty() {
         return;
     }
+    let mut command = Command::new("taskkill");
+    command.arg("/F");
+    for pid in pids {
+        command.args(["/PID", &pid.to_string()]);
+    }
+    let _ = command.creation_flags(CREATE_NO_WINDOW).output();
+    // The exes stay locked for a moment after their process ends
+    std::thread::sleep(std::time::Duration::from_millis(500));
+}
+
+/// Take over the games a session that did not exit cleanly left running (the app was
+/// killed, crashed or replaced while games ran): they keep running and show up as
+/// running in the window, with their real start time. What no game runs from anymore
+/// (temp folders, fake Steam installs) is undone, like before. Single-instance rules out
+/// another Disactivity using these folders. Runs before the window opens: in the
+/// background it could get in the way of a game started right away.
+fn adopt_stale_games(state: &AppState) {
+    let mut installs: HashMap<String, SteamInstall> = steam_sessions_path()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|content| serde_json::from_str(&content).ok())
+        .unwrap_or_default();
+    let temp_base = std::env::temp_dir().join("disactivity");
+    if !temp_base.exists() && installs.is_empty() {
+        return;
+    }
+
     // %TEMP% can be a short 8.3 path (C:\Users\NAME~1\...) while the process path is
     // the long one, or the other way around: match both
     let long = fs::canonicalize(&temp_base)
         .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())
         .unwrap_or_default();
+    let prefixes: Vec<String> = [temp_base.to_string_lossy().to_string(), long.clone()]
+        .iter()
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| format!("{}\\", path_key(dir).trim_end_matches('\\')))
+        .collect();
+
+    // Fake games: processes inside the temp folder, or Steam library mode sims
     let script = r#"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $dirs = @($env:DISACTIVITY_DIR, $env:DISACTIVITY_DIR_LONG) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
-Get-Process | Where-Object { $p = $_.Path; $p -and ($dirs | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) } | Stop-Process -Force
+Get-Process | ForEach-Object {
+    $p = $_.Path
+    if ($p -and (($dirs | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) -or [IO.Path]::GetFileName($p) -ieq $env:DISACTIVITY_SIM)) {
+        "$($_.Id)`t$p"
+    }
+}
 "#;
-    let _ = Command::new("powershell.exe")
+    let listed = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .env("DISACTIVITY_DIR", &temp_base)
-        .env("DISACTIVITY_DIR_LONG", long)
+        .env("DISACTIVITY_DIR_LONG", &long)
+        .env("DISACTIVITY_SIM", STEAM_SIM_EXE_NAME)
         .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    let _ = fs::remove_dir_all(&temp_base);
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+        .unwrap_or_default();
+
+    let mut adopted: HashMap<String, RunningGame> = HashMap::new();
+    let mut kept_installs: HashMap<String, SteamInstall> = HashMap::new();
+    let mut leftovers = Vec::new();
+    for line in listed.lines() {
+        let Some((pid, path)) = line.trim().split_once('\t') else {
+            continue;
+        };
+        let Ok(pid) = pid.trim().parse::<u32>() else {
+            continue;
+        };
+        let key = path_key(path);
+        // (game ID, folder removed when it stops, Steam library mode)
+        let game = match prefixes.iter().find_map(|prefix| key.strip_prefix(prefix.as_str())) {
+            Some(rest) => rest
+                .split('\\')
+                .next()
+                .filter(|id| !id.is_empty())
+                .map(|id| (id.to_string(), temp_base.join(id), false)),
+            None => installs
+                .iter()
+                .find(|(_, install)| {
+                    let sim = install.game_dir.join(STEAM_SIM_DIR_NAME).join(STEAM_SIM_EXE_NAME);
+                    install.running && path_key(&sim.to_string_lossy()) == key
+                })
+                .map(|(id, install)| (id.clone(), install.game_dir.join(STEAM_SIM_DIR_NAME), true)),
+        };
+        // One process per game: a second one is a leftover too
+        let process = game
+            .as_ref()
+            .filter(|(id, _, _)| !adopted.contains_key(id))
+            .and_then(|_| AdoptedProcess::open(pid));
+        let (Some((id, temp_dir, steam)), Some(process)) = (game, process) else {
+            leftovers.push(pid);
+            continue;
+        };
+        if steam {
+            if let Some(install) = installs.remove(&id) {
+                // The window registers the favorites again
+                kept_installs.insert(id.clone(), SteamInstall { favorite: false, ..install });
+            }
+        }
+        let started_at = process.started_at().unwrap_or_else(|| Utc::now().timestamp_millis());
+        adopted.insert(
+            id,
+            RunningGame {
+                process: GameProcess::Adopted(process),
+                temp_dir,
+                steam,
+                started_at,
+            },
+        );
+    }
+    kill_pids(&leftovers);
+
+    for install in installs.values() {
+        undo_steam_install(install);
+    }
+    save_steam_installs(&kept_installs);
+    // Folders of games that no longer run
+    if adopted.values().all(|game| game.steam) {
+        let _ = fs::remove_dir_all(&temp_base);
+    } else if let Ok(entries) = fs::read_dir(&temp_base) {
+        for entry in entries.flatten() {
+            let id = entry.file_name().to_string_lossy().to_lowercase();
+            if !adopted.get(&id).is_some_and(|game| !game.steam) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    if let Ok(mut running) = state.running_games.lock() {
+        running.extend(adopted);
+    }
+    if let Ok(mut steam_installs) = state.steam_installs.lock() {
+        steam_installs.extend(kept_installs);
+    }
 }
 
 /// Find a real install (or started download) of any of the game's Steam apps
@@ -1116,7 +1303,7 @@ fn start_steam_game(
     match process {
         Ok(process) => Ok((
             RunningGame {
-                process,
+                process: GameProcess::Spawned(process),
                 temp_dir: sim_dir,
                 steam: true,
                 started_at: Utc::now().timestamp_millis(),
@@ -1300,7 +1487,7 @@ fn start_game(
         &state,
         game_id,
         RunningGame {
-            process,
+            process: GameProcess::Spawned(process),
             temp_dir,
             steam: false,
             started_at: Utc::now().timestamp_millis(),
@@ -1324,8 +1511,7 @@ fn add_running_game(state: &AppState, game_id: String, game: RunningGame) -> Res
 
 /// Kill a game's process and undo what was created for it
 fn end_game(state: &AppState, game_id: &str, mut game: RunningGame) {
-    let _ = game.process.kill();
-    let _ = game.process.wait();
+    game.process.kill();
 
     // The exe can stay locked for a moment after the process ends
     if cleanup_game(&game.temp_dir).is_err() {
@@ -1363,8 +1549,7 @@ fn get_running_games(state: tauri::State<'_, AppState>) -> Result<Vec<RunningGam
         let mut running = state.running_games.lock().map_err(|e| e.to_string())?;
         let mut ended = Vec::new();
         for (id, game) in running.iter_mut() {
-            // Ok(None) = still running; an error also counts as gone
-            if !matches!(game.process.try_wait(), Ok(None)) {
+            if game.process.has_exited() {
                 ended.push(id.clone());
             }
         }
@@ -1428,8 +1613,7 @@ fn toggle_favorite(game_id: String) -> Result<bool, String> {
 fn cleanup_all_games(state: &AppState) {
     if let Ok(mut running) = state.running_games.lock() {
         for (_, mut game) in running.drain() {
-            let _ = game.process.kill();
-            let _ = game.process.wait();
+            game.process.kill();
             let _ = cleanup_game(&game.temp_dir);
         }
     }
@@ -1515,20 +1699,11 @@ fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Waits for the process that started this one to exit, at most `timeout_ms`. Returns at
 /// once if it already exited, including when Windows gave its ID to a newer process.
 fn wait_for_parent_exit(pid: u32, timeout_ms: u32) {
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_SYNCHRONIZE,
+        GetCurrentProcess, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     };
-
-    fn creation_time(process: HANDLE) -> Option<u64> {
-        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
-        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
-        if unsafe { GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) } == 0 {
-            return None;
-        }
-        Some(((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64)
-    }
+    let creation_time = process_creation_time;
 
     unsafe {
         let handle = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -1669,7 +1844,7 @@ pub fn run() {
 
     tauri::Builder::default()
         // Must be the first plugin: a second launch only focuses the running app,
-        // before its startup cleanup could kill the games of this one
+        // before its startup could take over or undo the games of this one
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1695,8 +1870,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = if launched_by_autostart() { window.hide() } else { window.show() };
             }
-            cleanup_stale_steam_installs();
-            cleanup_stale_games();
+            adopt_stale_games(app.state::<AppState>().inner());
             ensure_notification_shortcut(app);
             create_tray(app)?;
             repair_autostart_path();
