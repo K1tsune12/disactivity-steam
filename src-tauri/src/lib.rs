@@ -71,7 +71,7 @@ impl AdoptedProcess {
         };
         let access = PROCESS_TERMINATE | PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
         let handle = unsafe { OpenProcess(access, 0, pid) };
-        (handle as usize != 0).then_some(AdoptedProcess(handle as usize))
+        (handle as usize != 0).then(|| AdoptedProcess(handle as usize))
     }
 
     fn handle(&self) -> windows_sys::Win32::Foundation::HANDLE {
@@ -679,9 +679,12 @@ fn undo_steam_install(install: &SteamInstall) {
     }
 }
 
-/// Normalized form of a Windows path for comparisons: backslashes, lower case
-fn path_key(path: &str) -> String {
-    path.trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase()
+/// Normalized form of a Windows path for comparisons: the long form of an existing path
+/// (%TEMP% can be a short 8.3 path, C:\Users\NAME~1\..., in one process and the long one
+/// in another), backslashes, lower case
+fn path_key(path: &Path) -> String {
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    path.to_string_lossy().trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase()
 }
 
 /// Kill processes by ID, for leftovers that can't be taken over
@@ -715,32 +718,21 @@ fn adopt_stale_games(state: &AppState) {
         return;
     }
 
-    // %TEMP% can be a short 8.3 path (C:\Users\NAME~1\...) while the process path is
-    // the long one, or the other way around: match both
-    let long = fs::canonicalize(&temp_base)
-        .map(|p| p.to_string_lossy().trim_start_matches(r"\\?\").to_string())
-        .unwrap_or_default();
-    let prefixes: Vec<String> = [temp_base.to_string_lossy().to_string(), long.clone()]
-        .iter()
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| format!("{}\\", path_key(dir).trim_end_matches('\\')))
-        .collect();
+    let prefix = format!("{}\\", path_key(&temp_base).trim_end_matches('\\'));
 
-    // Fake games: processes inside the temp folder, or Steam library mode sims
+    // Fake games: processes inside the temp folder, or Steam library mode sims. Only a
+    // rough filter here; the paths are checked below in their long form.
     let script = r#"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-$dirs = @($env:DISACTIVITY_DIR, $env:DISACTIVITY_DIR_LONG) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
 Get-Process | ForEach-Object {
     $p = $_.Path
-    if ($p -and (($dirs | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) -or [IO.Path]::GetFileName($p) -ieq $env:DISACTIVITY_SIM)) {
+    if ($p -and ($p -like '*\disactivity\*' -or [IO.Path]::GetFileName($p) -ieq $env:DISACTIVITY_SIM)) {
         "$($_.Id)`t$p"
     }
 }
 "#;
     let listed = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("DISACTIVITY_DIR", &temp_base)
-        .env("DISACTIVITY_DIR_LONG", &long)
         .env("DISACTIVITY_SIM", STEAM_SIM_EXE_NAME)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -757,9 +749,17 @@ Get-Process | ForEach-Object {
         let Ok(pid) = pid.trim().parse::<u32>() else {
             continue;
         };
-        let key = path_key(path);
+        let key = path_key(Path::new(path));
+        let in_temp = key.starts_with(prefix.as_str());
+        let is_sim = Path::new(path)
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(STEAM_SIM_EXE_NAME));
+        // Anything else only matched the rough filter: not ours, never touched
+        if !in_temp && !is_sim {
+            continue;
+        }
         // (game ID, folder removed when it stops, Steam library mode)
-        let game = match prefixes.iter().find_map(|prefix| key.strip_prefix(prefix.as_str())) {
+        let game = match key.strip_prefix(prefix.as_str()) {
             Some(rest) => rest
                 .split('\\')
                 .next()
@@ -769,7 +769,7 @@ Get-Process | ForEach-Object {
                 .iter()
                 .find(|(_, install)| {
                     let sim = install.game_dir.join(STEAM_SIM_DIR_NAME).join(STEAM_SIM_EXE_NAME);
-                    install.running && path_key(&sim.to_string_lossy()) == key
+                    install.running && path_key(&sim) == key
                 })
                 .map(|(id, install)| (id.clone(), install.game_dir.join(STEAM_SIM_DIR_NAME), true)),
         };
