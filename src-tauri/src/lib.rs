@@ -1609,8 +1609,21 @@ fn toggle_favorite(game_id: String) -> Result<bool, String> {
     Ok(is_favorite)
 }
 
-/// Stop all running games and cleanup
+/// Set while the app closes for an update: the games keep running and the new version
+/// takes them over when it opens (see adopt_stale_games)
+static LEAVING_GAMES_FOR_UPDATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn leave_games_for_update(leave: bool) {
+    LEAVING_GAMES_FOR_UPDATE.store(leave, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Stop all running games and cleanup. Skipped when closing for an update: the games,
+/// their folders and the Steam installs (with the file that lists them) stay for the
+/// new version.
 fn cleanup_all_games(state: &AppState) {
+    if LEAVING_GAMES_FOR_UPDATE.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     if let Ok(mut running) = state.running_games.lock() {
         for (_, mut game) in running.drain() {
             game.process.kill();
@@ -1740,8 +1753,8 @@ fn finish_portable_update() {
         .position(|arg| arg == UPDATED_ARG)
         .map(|_| args.next().and_then(|pid| pid.parse::<u32>().ok()));
     let attempts = match updated_from {
-        // The old process stops every game and undoes the Steam installs before exiting,
-        // which can take a while. The limit only guards against a hung process.
+        // The old process leaves the games running for this one, so it exits quickly.
+        // The limit only guards against a hung process.
         Some(Some(pid)) => {
             wait_for_parent_exit(pid, 10 * 60 * 1000);
             25
@@ -1776,9 +1789,9 @@ async fn check_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) 
         let url = tauri::Url::parse(&endpoint).map_err(|e| e.to_string())?;
         builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
     }
-    // The installer closes the app without the usual exit, so stop the games first
-    let handle = app.clone();
-    builder = builder.on_before_exit(move || cleanup_all_games(handle.state::<AppState>().inner()));
+    // The installer closes the app without the usual exit. The games keep running and the
+    // new version takes them over.
+    builder = builder.on_before_exit(|| leave_games_for_update(true));
 
     let update = builder
         .build()
@@ -1819,10 +1832,12 @@ async fn install_update(
 
     if !is_portable() {
         // Runs the installer, which closes this app and opens the new version
-        return update
-            .download_and_install(on_chunk, || {})
-            .await
-            .map_err(|e| e.to_string());
+        let result = update.download_and_install(on_chunk, || {}).await;
+        if result.is_err() {
+            // Still open: a normal exit later stops the games again
+            leave_games_for_update(false);
+        }
+        return result.map_err(|e| e.to_string());
     }
 
     let bytes = update.download(on_chunk, || {}).await.map_err(|e| e.to_string())?;
@@ -1833,7 +1848,8 @@ async fn install_update(
         .arg(std::process::id().to_string())
         .spawn()
         .map_err(|e| format!("Updated, but the new version did not start, open it again: {}", e))?;
-    // The normal exit stops the games (RunEvent::Exit)
+    // The games keep running: the new version takes them over
+    leave_games_for_update(true);
     app.exit(0);
     Ok(())
 }

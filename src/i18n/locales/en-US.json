@@ -275,7 +275,7 @@
     "installFailed": "Could not update: {{error}}",
     "prompt": {
       "title": "Version {{version}} available",
-      "description": "Update now? Disactivity will restart and running games will stop.",
+      "description": "Update now? Disactivity will restart. Running games keep running.",
       "confirm": "Update and restart",
       "cancel": "Not now"
     },

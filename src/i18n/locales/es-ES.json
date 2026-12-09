@@ -275,7 +275,7 @@
     "installFailed": "No se pudo actualizar: {{error}}",
     "prompt": {
       "title": "Versión {{version}} disponible",
-      "description": "¿Actualizar ahora? Disactivity se reiniciará y los juegos en ejecución se detendrán.",
+      "description": "¿Actualizar ahora? Disactivity se reiniciará. Los juegos en ejecución seguirán activos.",
       "confirm": "Actualizar y reiniciar",
       "cancel": "Ahora no"
     },
