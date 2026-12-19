@@ -26,7 +26,17 @@
     "steamOnly": "Discord no tiene ejecutable para este juego. Se ejecuta en modo biblioteca de Steam: se crea una instalación falsa en tu biblioteca de Steam (sin descarga, el juego no necesita estar en tu cuenta) que se elimina al detenerlo.",
     "runViaSteam": "Ejecutar vía biblioteca de Steam",
     "resetTimer": "Reiniciar el tiempo",
-    "resetTimerHint": "Reiniciar el tiempo: el temporizador de la misión empieza de cero. El juego sigue en ejecución y Discord conserva el progreso que ya contó."
+    "resetTimerHint": "Reiniciar el tiempo: el temporizador de la misión empieza de cero. El juego sigue en ejecución y Discord conserva el progreso que ya contó.",
+    "arguments": "Argumentos…",
+    "argumentsTitle": "Argumentos de {{name}}",
+    "argumentsDescription": "La línea de comandos con la que se abre el juego falso. Algunos juegos solo los reconoce Discord con los argumentos correctos.",
+    "argumentsPlaceholder": "Sin argumentos",
+    "argumentsDefault": "Predeterminado de Discord: {{value}}",
+    "argumentsNoDefault": "Discord no indica argumentos para este juego.",
+    "argumentsRestore": "Restaurar predeterminado",
+    "argumentsCancel": "Cancelar",
+    "argumentsSave": "Guardar",
+    "argumentsCustom": "editado"
   },
   "pagination": {
     "label": "Paginación",

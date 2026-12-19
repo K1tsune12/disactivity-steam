@@ -26,7 +26,17 @@
     "steamOnly": "O Discord não tem executável para este jogo. Ele roda no modo biblioteca Steam: uma instalação falsa é criada na sua biblioteca da Steam (sem download, e o jogo não precisa estar na sua conta) e removida quando você para.",
     "runViaSteam": "Iniciar pela biblioteca Steam",
     "resetTimer": "Zerar o tempo",
-    "resetTimerHint": "Zerar o tempo: o timer da missão começa do zero. O jogo continua rodando e o Discord não perde o progresso que já contou."
+    "resetTimerHint": "Zerar o tempo: o timer da missão começa do zero. O jogo continua rodando e o Discord não perde o progresso que já contou.",
+    "arguments": "Argumentos…",
+    "argumentsTitle": "Argumentos de {{name}}",
+    "argumentsDescription": "A linha de comando com que o jogo falso é aberto. Alguns jogos só são reconhecidos pelo Discord com os argumentos certos.",
+    "argumentsPlaceholder": "Sem argumentos",
+    "argumentsDefault": "Padrão do Discord: {{value}}",
+    "argumentsNoDefault": "O Discord não lista argumentos para este jogo.",
+    "argumentsRestore": "Restaurar padrão",
+    "argumentsCancel": "Cancelar",
+    "argumentsSave": "Salvar",
+    "argumentsCustom": "editado"
   },
   "pagination": {
     "label": "Paginação",

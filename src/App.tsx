@@ -12,6 +12,7 @@ import { exit } from "@tauri-apps/plugin-process"
 import { listen } from "@tauri-apps/api/event"
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { getGameArguments } from "@/lib/game-arguments"
 import { getSettings, setSettings, useSettings } from "@/lib/settings"
 import { playSound } from "@/lib/sound"
 import { Translated, type TextKey } from "@/components/translated"
@@ -485,6 +486,8 @@ export default function GameLauncher() {
                 gameName: game.name,
                 executables: game.executables || [],
                 selectedExecutable: selectedExecutable || null,
+                // The user's own command line for the game; null uses Discord's
+                arguments: useSteam ? null : (getGameArguments(game.id) ?? null),
                 steamAppIds,
                 useSteam,
                 hideWindow: getSettings().hideGameWindows,

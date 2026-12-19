@@ -4,13 +4,17 @@ import { useState, useEffect, memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus, RotateCcw } from "lucide-react"
+import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus, RotateCcw, SquareTerminal } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useIconHash } from "@/lib/app-icons"
+import { defaultGameArguments, resetGameArguments, setGameArguments, useGameArguments } from "@/lib/game-arguments"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
@@ -18,6 +22,8 @@ export interface Executable {
     name: string
     os?: string
     is_launcher?: boolean
+    /** Command line Discord also checks for this executable */
+    arguments?: string | null
 }
 
 export interface ThirdPartySku {
@@ -96,6 +102,69 @@ export function GameIcon({ game, size, className, alt = "" }: { game: Game; size
     )
 }
 
+/** Edit the command line the game starts with; it starts filled with what is in use now */
+function ArgumentsDialog({ game, saved, onClose }: { game: Game; saved: string | undefined; onClose: () => void }) {
+    const { t } = useTranslation()
+    const discordDefault = defaultGameArguments(game)
+    const [value, setValue] = useState(saved ?? discordDefault)
+
+    const save = () => {
+        // The same as Discord's is not stored, so a later change in Discord's list applies
+        if (value.trim() === discordDefault.trim()) resetGameArguments(game.id)
+        else setGameArguments(game.id, value)
+        onClose()
+    }
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent>
+                <DialogTitle>{t("gameCard.argumentsTitle", { name: game.name })}</DialogTitle>
+                <DialogDescription>{t("gameCard.argumentsDescription")}</DialogDescription>
+                <form
+                    className="grid gap-3"
+                    onSubmit={(e) => {
+                        e.preventDefault()
+                        save()
+                    }}
+                >
+                    <Input
+                        autoFocus
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
+                        placeholder={t("gameCard.argumentsPlaceholder")}
+                        aria-label={t("gameCard.arguments")}
+                        className="font-mono"
+                        spellCheck={false}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        {discordDefault
+                            ? t("gameCard.argumentsDefault", { value: discordDefault })
+                            : t("gameCard.argumentsNoDefault")}
+                    </p>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="mr-auto"
+                            onClick={() => setValue(discordDefault)}
+                            disabled={value === discordDefault}
+                        >
+                            {t("gameCard.argumentsRestore")}
+                        </Button>
+                        <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+                            {t("gameCard.argumentsCancel")}
+                        </Button>
+                        <Button type="submit" size="sm">
+                            {t("gameCard.argumentsSave")}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
 export function formatElapsedTime(ms: number): string {
     const totalSeconds = Math.max(0, Math.floor(ms / 1000))
     const hours = Math.floor(totalSeconds / 3600)
@@ -111,6 +180,8 @@ export function formatElapsedTime(ms: number): string {
 export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, questTimerEnabled, questTimerMinutes, onStart, onStop, onToggleFavorite, queuePosition = 0, onToggleQueue, onResetTimer }: GameCardProps) {
     const { t } = useTranslation()
     const [elapsed, setElapsed] = useState(0)
+    const customArguments = useGameArguments(game.id)
+    const [argumentsOpen, setArgumentsOpen] = useState(false)
 
     useEffect(() => {
         if (!isRunning || !startTime) {
@@ -130,7 +201,8 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
     const win32Executables = getWin32Executables(game)
     const hasSteam = getSteamAppIds(game).length > 0
     const steamOnly = isSteamOnly(game)
-    const hasRunOptions = win32Executables.length > 1 || (win32Executables.length > 0 && hasSteam)
+    // The menu also holds the game's arguments, so every game with an executable has it
+    const hasRunOptions = win32Executables.length > 0
 
     const handleClick = () => {
         if (isRunning) {
@@ -335,9 +407,12 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                                     <DropdownMenuItem
                                         key={idx}
                                         onClick={() => onStart(game, exe.name)}
-                                        className="text-xs font-mono cursor-pointer"
+                                        className="flex-col items-start gap-0 text-xs font-mono cursor-pointer"
                                     >
-                                        {exe.name}
+                                        <span>{exe.name}</span>
+                                        {(customArguments ?? exe.arguments) && (
+                                            <span className="text-[10px] text-muted-foreground">{customArguments ?? exe.arguments}</span>
+                                        )}
                                     </DropdownMenuItem>
                                 ))}
                                 {hasSteam && (
@@ -349,11 +424,22 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                                         {t("gameCard.runViaSteam")}
                                     </DropdownMenuItem>
                                 )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => setArgumentsOpen(true)} className="text-xs cursor-pointer">
+                                    <SquareTerminal className="h-4 w-4 mr-1.5" />
+                                    {t("gameCard.arguments")}
+                                    {customArguments !== undefined && (
+                                        <span className="ml-auto pl-3 text-[10px] text-primary">{t("gameCard.argumentsCustom")}</span>
+                                    )}
+                                </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
                 </div>
             </div>
+            {argumentsOpen && (
+                <ArgumentsDialog game={game} saved={customArguments} onClose={() => setArgumentsOpen(false)} />
+            )}
         </div>
     )
 })

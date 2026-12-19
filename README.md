@@ -33,6 +33,7 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 ## ✨ Features
 
 - 🎮 **Thousands of games**: browse and search Discord's whole detectable games list, each with its icon (looked up on Discord when the list has none)
+- ⌨️ **Command-line arguments**: games Discord also recognizes by their command line (Garry's Mod, Team Fortress 2, Left 4 Dead 2, Half-Life 2) start with it, and each game's arguments can be edited or restored to Discord's in the Run button menu
 - 🧩 **Steam library mode**: run games that have no executable on Discord's list, as long as they have a Steam ID
 - 💾 **No download needed**: the game does not need to be installed, and it does not need to be in your Steam account
 - ▶️ **Running now**: the games you start move to a section at the top of the list, oldest first
@@ -199,6 +200,7 @@ disactivity-steam/
 - Running games shown on top, foldable Running now and Favorites sections
 - Games left running by a crash or an update are taken over instead of stopped
 - Restart a running game's quest time
+- Command-line arguments per game, filled in from Discord's list
 - Icons for the games Discord lists without one
 - Tray menu with running games, favorites and the queue
 - Start with Windows

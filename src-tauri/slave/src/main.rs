@@ -36,8 +36,9 @@ fn main() {
         .and_then(|s| s.to_str())
         .unwrap_or("DisactivitySlave");
 
-    // Optional first argument overrides the window title (Steam library mode passes the game name)
-    let title = env::args().nth(1).unwrap_or_else(|| exe_name.to_string());
+    // The window title can be set by the app (Steam library mode uses the game name). The
+    // arguments are not read: they are the game's command line, for Discord to see.
+    let title = env::var("DISACTIVITY_WINDOW_TITLE").unwrap_or_else(|_| exe_name.to_string());
 
     // Set by the app when "hide game windows" is on: a tool window keeps the window
     // (Discord needs one) but leaves it out of the taskbar and Alt+Tab

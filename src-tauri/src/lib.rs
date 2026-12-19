@@ -14,7 +14,9 @@ const DISCORD_GAMES_API_URL: &str = "https://discord.com/api/v9/games/detectable
 const DISCORD_NON_GAMES_API_URL: &str = "https://discord.com/api/v9/applications/non-games/detectable";
 
 // v2: the cache now keeps games without executables (Steam mode)
-const CACHE_FILE_NAME: &str = "disactivity_games_cache_v2.json";
+// v3: executables keep their command-line arguments
+const CACHE_FILE_NAME: &str = "disactivity_games_cache_v3.json";
+const OLD_CACHE_FILE_NAMES: [&str; 1] = ["disactivity_games_cache_v2.json"];
 const FAVORITES_FILE_NAME: &str = "disactivity_favorites.json";
 const CACHE_EXPIRY_DAYS: i64 = 2;
 
@@ -29,6 +31,8 @@ const STEAM_SESSIONS_FILE_NAME: &str = "disactivity_steam_sessions.json";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 // Read by the slave: keep its window out of the taskbar and Alt+Tab
 const SLAVE_HIDE_WINDOW_ENV: &str = "DISACTIVITY_HIDE_WINDOW";
+/// Window title for the fake game (its arguments are the game's own command line)
+const SLAVE_WINDOW_TITLE_ENV: &str = "DISACTIVITY_WINDOW_TITLE";
 // How often fake Steam installs are checked and repaired (see repair_steam_installs)
 const STEAM_REPAIR_INTERVAL_SECS: u64 = 60;
 
@@ -191,6 +195,9 @@ pub struct Executable {
     pub os: Option<String>,
     #[serde(default)]
     pub is_launcher: bool,
+    /// Command line Discord also checks for this executable (e.g. "-game garrysmod")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -290,6 +297,12 @@ fn write_cache(games: &[Game]) -> Result<(), String> {
     };
     let content = serde_json::to_string(&cache_data).map_err(|e| e.to_string())?;
     fs::write(&cache_path, content).map_err(|e| e.to_string())?;
+    // An older cache format is no longer read
+    if let Some(dir) = cache_path.parent() {
+        for name in OLD_CACHE_FILE_NAMES {
+            let _ = fs::remove_file(dir.join(name));
+        }
+    }
     Ok(())
 }
 
@@ -446,7 +459,7 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
 /// Select the best executable for win32 platform
 /// Filters by os == "win32", excludes paths starting with ">", prefers the game over
 /// its launcher, and then picks the shortest path
-fn select_best_executable(executables: &[Executable]) -> Option<String> {
+fn select_best_executable(executables: &[Executable]) -> Option<&Executable> {
     executables
         .iter()
         .filter(|exe| {
@@ -461,7 +474,36 @@ fn select_best_executable(executables: &[Executable]) -> Option<String> {
             let separators = exe.name.matches('/').count() + exe.name.matches('\\').count();
             (exe.is_launcher, separators, exe.name.len())
         })
-        .map(|exe| exe.name.clone())
+}
+
+/// Split a command line into arguments: spaces separate them, double quotes group them
+fn split_arguments(line: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut started = false;
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                started = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if started {
+                    args.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            c => {
+                current.push(c);
+                started = true;
+            }
+        }
+    }
+    if started {
+        args.push(current);
+    }
+    args
 }
 
 /// Create the directory structure and place the slave executable
@@ -1331,7 +1373,7 @@ fn start_steam_game(
         .map_err(|e| format!("Failed to write executable: {}", e))
         .and_then(|_| {
             slave_command(&exe_path, hide_window)
-                .arg(game_name)
+                .env(SLAVE_WINDOW_TITLE_ENV, game_name)
                 .current_dir(&sim_dir)
                 .spawn()
                 .map_err(|e| format!("Failed to start process: {}", e))
@@ -1482,6 +1524,8 @@ fn start_game(
     game_name: String,
     executables: Vec<Executable>,
     selected_executable: Option<String>,
+    // The user's own command line for this game; None uses the one Discord lists
+    arguments: Option<String>,
     steam_app_ids: Vec<String>,
     use_steam: bool,
     hide_window: bool,
@@ -1514,13 +1558,23 @@ fn start_game(
     } else {
         select_best_executable(&executables)
             .ok_or("No suitable win32 executable found for this game")?
+            .name
+            .clone()
     };
+    let arguments = arguments.unwrap_or_else(|| {
+        executables
+            .iter()
+            .find(|exe| exe.name == exe_path)
+            .and_then(|exe| exe.arguments.clone())
+            .unwrap_or_default()
+    });
 
     // Setup the executable in temp directory
     let (temp_dir, final_exe_path) = setup_game_executable(&game_id, &exe_path)?;
 
     // Start the process
     let process = slave_command(&final_exe_path, hide_window)
+        .args(split_arguments(&arguments))
         .spawn()
         .map_err(|e| {
             // Cleanup on failure
