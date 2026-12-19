@@ -29,12 +29,18 @@ function setStatus(next: UpdateStatus) {
     listeners.forEach((listener) => listener())
 }
 
+// One subscribe function for every component: a new one per render makes React
+// unsubscribe and subscribe again each time
+function subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => {
+        listeners.delete(listener)
+    }
+}
+
 export function useUpdateStatus(): UpdateStatus {
     return useSyncExternalStore(
-        (listener) => {
-            listeners.add(listener)
-            return () => listeners.delete(listener)
-        },
+        subscribe,
         () => status
     )
 }

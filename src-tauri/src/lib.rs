@@ -196,8 +196,31 @@ pub struct Executable {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ThirdPartySku {
     pub distributor: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "string_or_number")]
     pub id: Option<String>,
+}
+
+/// Discord sends IDs as strings; a number is read too instead of dropping the game
+fn string_or_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match Option::<serde_json::Value>::deserialize(deserializer)? {
+        Some(serde_json::Value::String(id)) => Some(id),
+        Some(serde_json::Value::Number(id)) => Some(id.to_string()),
+        _ => None,
+    })
+}
+
+/// Read the games one by one, so a single entry in an unexpected shape is skipped
+/// instead of failing the whole list
+fn parse_games(entries: Vec<serde_json::Value>) -> Vec<Game> {
+    let total = entries.len();
+    let games: Vec<Game> = entries
+        .into_iter()
+        .filter_map(|entry| serde_json::from_value(entry).ok())
+        .collect();
+    if games.len() < total {
+        eprintln!("Warning: skipped {} games list entries that could not be read", total - games.len());
+    }
+    games
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -208,6 +231,7 @@ pub struct Game {
     pub icon_hash: Option<String>,
     #[serde(default)]
     pub executables: Option<Vec<Executable>>,
+    #[serde(default)]
     pub aliases: Vec<String>,
     #[serde(default)]
     pub third_party_skus: Option<Vec<ThirdPartySku>>,
@@ -251,11 +275,18 @@ fn read_cache() -> Option<CacheData> {
     serde_json::from_str(&content).ok()
 }
 
+/// Same shape as CacheData, borrowing the games instead of copying the whole list
+#[derive(Serialize)]
+struct CacheDataRef<'a> {
+    timestamp: DateTime<Utc>,
+    games: &'a [Game],
+}
+
 fn write_cache(games: &[Game]) -> Result<(), String> {
     let cache_path = get_cache_path().ok_or("Could not determine cache directory")?;
-    let cache_data = CacheData {
+    let cache_data = CacheDataRef {
         timestamp: Utc::now(),
-        games: games.to_vec(),
+        games,
     };
     let content = serde_json::to_string(&cache_data).map_err(|e| e.to_string())?;
     fs::write(&cache_path, content).map_err(|e| e.to_string())?;
@@ -334,10 +365,7 @@ async fn fetch_from_api() -> Result<Vec<Game>, String> {
         return Err(format!("status:{}", response_games.status().as_u16()));
     }
 
-    let mut games: Vec<Game> = response_games
-        .json()
-        .await
-        .map_err(fetch_error_code)?;
+    let mut games = parse_games(response_games.json().await.map_err(fetch_error_code)?);
 
     // Non-games are optional: a failure here must not discard the games list
     match fetch_non_games(&client).await {
@@ -365,39 +393,38 @@ async fn fetch_non_games(client: &reqwest::Client) -> Result<Vec<Game>, String> 
     response
         .json()
         .await
+        .map(parse_games)
         .map_err(|e| format!("Failed to parse non-games response: {}", e))
 }
 
 #[tauri::command]
 async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> {
-    // Check cache first if not forcing refresh
-    if !force_refresh {
-        if let Some(cache) = read_cache() {
-            if is_cache_valid(&cache) {
-                return Ok(FetchGamesResponse {
-                    games: cache.games,
-                    from_cache: true,
-                    fetch_error: None,
-                    cached_at: Some(cache.timestamp.to_rfc3339()),
-                });
-            }
+    // Check cache first if not forcing refresh. Read once: an expired one is still the
+    // fallback below.
+    let cache = match if force_refresh { None } else { read_cache() } {
+        Some(cache) if is_cache_valid(&cache) => {
+            return Ok(FetchGamesResponse {
+                cached_at: Some(cache.timestamp.to_rfc3339()),
+                games: cache.games,
+                from_cache: true,
+                fetch_error: None,
+            });
         }
-    }
+        cache => cache,
+    };
 
     // Fetch from API. On startup, an expired cache beats an empty list when Discord
     // can't be reached; a manual refresh reports the error and keeps the current list.
     let games = match fetch_from_api().await {
         Ok(games) => games,
         Err(e) => {
-            if !force_refresh {
-                if let Some(cache) = read_cache() {
-                    return Ok(FetchGamesResponse {
-                        games: cache.games,
-                        from_cache: true,
-                        fetch_error: Some(e),
-                        cached_at: Some(cache.timestamp.to_rfc3339()),
-                    });
-                }
+            if let Some(cache) = cache {
+                return Ok(FetchGamesResponse {
+                    cached_at: Some(cache.timestamp.to_rfc3339()),
+                    games: cache.games,
+                    from_cache: true,
+                    fetch_error: Some(e),
+                });
             }
             return Err(e);
         }
@@ -414,12 +441,6 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
         fetch_error: None,
         cached_at: None,
     })
-}
-
-#[tauri::command]
-fn get_cache_info() -> Option<String> {
-    let cache = read_cache()?;
-    Some(cache.timestamp.to_rfc3339())
 }
 
 /// Select the best executable for win32 platform
@@ -453,10 +474,12 @@ fn setup_game_executable(game_id: &str, exe_path: &str) -> Result<(PathBuf, Path
     let exe_path_normalized = exe_path.replace('\\', "/");
     let path_parts: Vec<&str> = exe_path_normalized.split('/').collect();
 
-    // Create the full path including directories
+    // Create the full path including directories. Only plain folder names: ".." or a
+    // drive ("C:") would put the exe outside the folder that is removed when it stops.
+    let plain = |part: &str| !part.is_empty() && part != "." && part != ".." && !part.contains(':');
     let mut full_dir = temp_base.clone();
     for part in &path_parts[..path_parts.len().saturating_sub(1)] {
-        if !part.is_empty() {
+        if plain(*part) {
             full_dir = full_dir.join(part);
         }
     }
@@ -465,7 +488,7 @@ fn setup_game_executable(game_id: &str, exe_path: &str) -> Result<(PathBuf, Path
     fs::create_dir_all(&full_dir).map_err(|e| format!("Failed to create directories: {}", e))?;
 
     // Get the executable filename
-    let exe_filename = path_parts.last().ok_or("Invalid executable path")?;
+    let exe_filename = path_parts.last().copied().filter(|name| plain(*name)).ok_or("Invalid executable path")?;
     let final_exe_path = full_dir.join(exe_filename);
 
     // Write the slave executable
@@ -493,7 +516,8 @@ fn cleanup_game(temp_dir: &PathBuf) -> Result<(), String> {
 // the game is required.
 
 /// A game's Steam install used by Steam library mode. A fake one (manifest +
-/// libraryfolders.vdf entry) is kept while the game is a favorite or running.
+/// libraryfolders.vdf entry) is kept while the game is a favorite or running, and once it
+/// ran, until the app closes: listing it again later would need another Discord restart.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 struct SteamInstall {
     game_dir: PathBuf,
@@ -508,6 +532,9 @@ struct SteamInstall {
     created_dir: bool,
     favorite: bool,
     running: bool,
+    /// Ran during this session
+    #[serde(default)]
+    played: bool,
 }
 
 /// libraryfolders.vdf is shared by every running game, so edits are serialized
@@ -833,6 +860,10 @@ fn find_real_steam_install(libraries: &[PathBuf], steam_app_ids: &[String]) -> O
             let content =
                 fs::read_to_string(steamapps.join(format!("appmanifest_{}.acf", id))).ok()?;
             let installdir = vdf_values(&content, "installdir").into_iter().next()?;
+            // A folder name, never a path that leads out of steamapps\common
+            if installdir.is_empty() || installdir.contains(['/', '\\']) || installdir.contains("..") {
+                return None;
+            }
             Some(steamapps.join("common").join(installdir))
         })
     })
@@ -856,6 +887,7 @@ fn create_steam_install(game_name: &str, steam_app_ids: &[String]) -> Result<Ste
         created_dir: false,
         favorite: false,
         running: false,
+        played: false,
     };
 
     if let Some(dir) = find_real_steam_install(&libraries, steam_app_ids) {
@@ -922,7 +954,8 @@ fn ensure_steam_install(
     Ok((game_dir, newly_listed))
 }
 
-/// Drop one reason to keep the install; undo it when neither favorite nor running
+/// Drop one reason to keep the install; undo it when it is not a favorite, not running
+/// and did not run during this session
 fn release_steam_install(state: &AppState, game_id: &str, unmark: impl FnOnce(&mut SteamInstall)) {
     let Ok(mut installs) = state.steam_installs.lock() else {
         return;
@@ -931,7 +964,7 @@ fn release_steam_install(state: &AppState, game_id: &str, unmark: impl FnOnce(&m
         return;
     };
     unmark(install);
-    if !install.favorite && !install.running {
+    if !install.favorite && !install.running && !install.played {
         if let Some(install) = installs.remove(game_id) {
             undo_steam_install(&install);
         }
@@ -948,7 +981,7 @@ fn slave_command(exe_path: &Path, hide_window: bool) -> Command {
 }
 
 /// Steam rewrites libraryfolders.vdf (and may drop unknown manifests) when it installs
-/// or updates something. Put back what a running or favorite game needs.
+/// or updates something. Put back what the kept installs need.
 fn repair_steam_installs(state: &AppState) {
     let Ok(installs) = state.steam_installs.lock() else {
         return;
@@ -981,7 +1014,11 @@ fn powershell_command(name: &str, script: &str) -> Result<Command, String> {
         .join("scripts");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(name);
-    fs::write(&path, script).map_err(|e| e.to_string())?;
+    // Written only when it changed: rewriting it could cut it short under a PowerShell
+    // that is still starting to read it (two notifications at once)
+    if fs::read_to_string(&path).ok().as_deref() != Some(script) {
+        fs::write(&path, script).map_err(|e| e.to_string())?;
+    }
 
     let mut command = Command::new("powershell.exe");
     command
@@ -1018,7 +1055,7 @@ fn ensure_notification_shortcut(app: &tauri::App) {
 
 /// Windows notification shown for NOTIFICATION_SECONDS, without the default sound (the app
 /// plays the sound picked in Settings)
-#[tauri::command]
+#[tauri::command(async)]
 fn show_notification(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
     powershell_command("notify.ps1", NOTIFY_SCRIPT)?
         .env("DISACTIVITY_APP_ID", &app.config().identifier)
@@ -1301,15 +1338,24 @@ fn start_steam_game(
         });
 
     match process {
-        Ok(process) => Ok((
-            RunningGame {
-                process: GameProcess::Spawned(process),
-                temp_dir: sim_dir,
-                steam: true,
-                started_at: Utc::now().timestamp_millis(),
-            },
-            needs_discord_restart,
-        )),
+        Ok(process) => {
+            // Kept from now on until the app closes (see SteamInstall)
+            if let Ok(mut installs) = state.steam_installs.lock() {
+                if let Some(install) = installs.get_mut(game_id) {
+                    install.played = true;
+                }
+                save_steam_installs(&installs);
+            }
+            Ok((
+                RunningGame {
+                    process: GameProcess::Spawned(process),
+                    temp_dir: sim_dir,
+                    steam: true,
+                    started_at: Utc::now().timestamp_millis(),
+                },
+                needs_discord_restart,
+            ))
+        }
         Err(e) => {
             let _ = cleanup_game(&sim_dir);
             release_steam_install(state, game_id, |i| i.running = false);
@@ -1375,7 +1421,7 @@ const MAX_SOUND_FILE_BYTES: u64 = 30 * 1024 * 1024;
 
 /// Bytes of an audio file the web view plays itself (mp3, ogg, m4a...); .wav files and the
 /// Windows presets go through play_sound instead
-#[tauri::command]
+#[tauri::command(async)]
 fn read_sound_file(path: String) -> Result<tauri::ipc::Response, String> {
     let size = fs::metadata(&path).map_err(|e| format!("Sound not found: {}", e))?.len();
     if size > MAX_SOUND_FILE_BYTES {
@@ -1521,7 +1567,7 @@ fn end_game(state: &AppState, game_id: &str, mut game: RunningGame) {
         }
     }
 
-    // Steam library mode: drop the fake install unless it is kept as a favorite
+    // Steam library mode: the fake install stays until the app closes (see SteamInstall)
     if game.steam {
         release_steam_install(state, game_id, |i| i.running = false);
     }
@@ -1579,20 +1625,6 @@ fn get_running_games(state: tauri::State<'_, AppState>) -> Result<Vec<RunningGam
 #[tauri::command]
 fn get_favorites() -> Vec<String> {
     read_favorites().into_iter().collect()
-}
-
-#[tauri::command]
-fn add_favorite(game_id: String) -> Result<(), String> {
-    let mut favorites = read_favorites();
-    favorites.insert(game_id);
-    write_favorites(&favorites)
-}
-
-#[tauri::command]
-fn remove_favorite(game_id: String) -> Result<(), String> {
-    let mut favorites = read_favorites();
-    favorites.remove(&game_id);
-    write_favorites(&favorites)
 }
 
 #[tauri::command]
@@ -1900,13 +1932,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_games,
-            get_cache_info,
             start_game,
             stop_game,
             get_running_games,
             get_favorites,
-            add_favorite,
-            remove_favorite,
             toggle_favorite,
             restart_discord,
             register_steam_favorites,

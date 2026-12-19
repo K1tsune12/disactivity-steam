@@ -1,10 +1,6 @@
 {
-  "app": {
-    "title": "Disactivity Steam"
-  },
   "search": {
     "placeholder": "Buscar jogos por nome ou ID...",
-    "button": "Buscar",
     "steamOnlyFilter": "Mostrar só jogos da biblioteca Steam"
   },
   "actions": {
@@ -25,11 +21,12 @@
     "title": "Rodando agora"
   },
   "gameCard": {
-    "running": "Em execução",
     "executables": "Executáveis",
     "id": "ID",
     "steamOnly": "O Discord não tem executável para este jogo. Ele roda no modo biblioteca Steam: uma instalação falsa é criada na sua biblioteca da Steam (sem download, e o jogo não precisa estar na sua conta) e removida quando você para.",
-    "runViaSteam": "Iniciar pela biblioteca Steam"
+    "runViaSteam": "Iniciar pela biblioteca Steam",
+    "resetTimer": "Zerar o tempo",
+    "resetTimerHint": "Zerar o tempo: o timer da missão começa do zero. O jogo continua rodando e o Discord não perde o progresso que já contou."
   },
   "pagination": {
     "label": "Paginação",
@@ -93,6 +90,10 @@
       "title": "Jogo encerrado",
       "description": "{{name}} foi encerrado."
     },
+    "timerReset": {
+      "title": "Tempo zerado",
+      "description": "O timer de {{name}} começou do zero."
+    },
     "failedToStopGame": {
       "title": "Não foi possível encerrar o jogo"
     },
@@ -104,22 +105,6 @@
     },
     "failedToUpdateFavorites": {
       "title": "Não foi possível atualizar os favoritos"
-    },
-    "updateDownloading": {
-      "title": "Baixando atualização...",
-      "description": "Baixando a versão {{version}} ({{progress}}%)"
-    },
-    "updateInstalling": {
-      "title": "Instalando atualização...",
-      "description": "Aguarde enquanto a atualização é instalada."
-    },
-    "updateNoUpdates": {
-      "title": "Nenhuma atualização disponível",
-      "description": "Você já está usando a versão mais recente."
-    },
-    "updateCheckFailed": {
-      "title": "Falha ao verificar atualizações",
-      "description": "Não foi possível verificar se há atualizações: {{error}}"
     },
     "discordRestartNeeded": {
       "title": "Reinicie o Discord se precisar",
@@ -247,8 +232,7 @@
   },
   "taskManager": {
     "title": "Jogos em execução",
-    "stopAll": "Parar todos os jogos",
-    "noGames": "Nenhum jogo em execução"
+    "stopAll": "Parar todos os jogos"
   },
   "notifications": {
     "gameEnded": {

@@ -260,8 +260,20 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
             await beginFrom(now.listId, next, now.played, myToken)
         }
 
-        const tick = () =>
-            exclusive(async () => {
+        /** Whether the run has a step to take now (checked first: a step re-renders the page) */
+        const isDue = (current: QueueRun, now: number) => {
+            if (current.phase === "playing") {
+                const endedOutside =
+                    !isRunning(current.gameId) && now - current.phaseStartedAt > OUTSIDE_STOP_GRACE_MS
+                return now >= current.phaseEndsAt || endedOutside
+            }
+            return current.phase === "break" ? now >= current.phaseEndsAt : true
+        }
+
+        const tick = () => {
+            const waiting = getQueue().run
+            if (waiting && !isDue(waiting, Date.now())) return Promise.resolve()
+            return exclusive(async () => {
                 const current = getQueue().run
                 if (!current) return
                 const now = Date.now()
@@ -279,6 +291,7 @@ export function useQueueRunner(options: QueueRunnerOptions): QueueControls {
                     await beginFrom(current.listId, current.index, current.played, myToken, current)
                 }
             })
+        }
 
         const start = () =>
             exclusive(async () => {

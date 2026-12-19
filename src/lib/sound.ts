@@ -38,6 +38,15 @@ const WEB_AUDIO_TYPES: Record<string, string> = {
 export const SOUND_FILE_EXTENSIONS = ["wav", ...Object.keys(WEB_AUDIO_TYPES)]
 
 let playing: HTMLAudioElement | null = null
+let playingUrl: string | null = null
+
+/** Stop the sound that is playing and free its file (it holds the whole file in memory) */
+function stopPlaying() {
+    playing?.pause()
+    playing = null
+    if (playingUrl) URL.revokeObjectURL(playingUrl)
+    playingUrl = null
+}
 
 /** A preset file name or the full path of an audio file */
 export async function playSound(sound: string): Promise<void> {
@@ -48,12 +57,22 @@ export async function playSound(sound: string): Promise<void> {
     }
 
     const bytes = await invoke<ArrayBuffer>("read_sound_file", { path: sound })
+    stopPlaying()
     const url = URL.createObjectURL(new Blob([bytes], { type }))
-    playing?.pause()
     const audio = new Audio(url)
     playing = audio
-    audio.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true })
-    await audio.play()
+    playingUrl = url
+    const done = () => {
+        if (playing === audio) stopPlaying()
+    }
+    audio.addEventListener("ended", done, { once: true })
+    audio.addEventListener("error", done, { once: true })
+    try {
+        await audio.play()
+    } catch (error) {
+        done()
+        throw error
+    }
 }
 
 export async function pickSoundFile(): Promise<string | null> {

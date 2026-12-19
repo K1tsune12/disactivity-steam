@@ -26,7 +26,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { Game } from "@/components/game-card"
+import { formatElapsedTime, GameIcon, type Game } from "@/components/game-card"
 import { getSettings, useSettings } from "@/lib/settings"
 import { checkForUpdate, showUpdatePrompt, useUpdateStatus } from "@/lib/updater"
 
@@ -48,12 +48,17 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
     const questTimerMs = settings.questTimerMinutes * 60 * 1000
     const [isHovered, setIsHovered] = useState(false)
     const [, setTick] = useState(0)
+    const [menuOpen, setMenuOpen] = useState(false)
 
-    // Tick every second to update elapsed times in the task manager
+    // Tick every second to update the elapsed times, only while the menu shows them
     useEffect(() => {
-        if (runningGames.size === 0) return
+        if (!menuOpen || runningGames.size === 0) return
         const interval = setInterval(() => setTick((t) => t + 1), 1000)
         return () => clearInterval(interval)
+    }, [menuOpen, runningGames.size])
+    // The menu goes away with the last game: it must not come back already open
+    useEffect(() => {
+        if (runningGames.size === 0) setMenuOpen(false)
     }, [runningGames.size])
 
     const update = useUpdateStatus()
@@ -142,23 +147,6 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
     const runningGamesArray = Array.from(runningGames.values())
     const runningCount = runningGamesArray.length
 
-    const formatElapsedTime = (ms: number): string => {
-        const totalSeconds = Math.floor(ms / 1000)
-        const hours = Math.floor(totalSeconds / 3600)
-        const minutes = Math.floor((totalSeconds % 3600) / 60)
-        const seconds = totalSeconds % 60
-        const pad = (n: number) => n.toString().padStart(2, "0")
-        if (hours > 0) return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-        return `${pad(minutes)}:${pad(seconds)}`
-    }
-
-    const getGameIconUrl = (game: Game, size: number = 64): string => {
-        if (game.icon_hash) {
-            return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png?size=${size}&keep_aspect_ratio=false`
-        }
-        return "https://cdn.discordapp.com/embed/avatars/0.png"
-    }
-
     return (
         <header
             data-tauri-drag-region
@@ -178,7 +166,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
             >
                 {/* Running Games Task Manager */}
                 {runningCount > 0 && (
-                    <DropdownMenu>
+                    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                         <DropdownMenuTrigger asChild>
                             <Button variant="secondary" size="sm" className="h-8 gap-1.5 px-2 max-sm:h-7 max-sm:px-1.5">
                                 <SquareActivity className="h-4 w-4 text-green-500" />
@@ -200,14 +188,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
                                     className="flex items-center gap-3 p-2 cursor-default"
                                     onSelect={(e) => e.preventDefault()}
                                 >
-                                    <img
-                                        src={getGameIconUrl(game, 64)}
-                                        alt={game.name}
-                                        className="h-8 w-8 rounded-md object-cover bg-muted shrink-0"
-                                        onError={(e) => {
-                                            (e.target as HTMLImageElement).src = "https://cdn.discordapp.com/embed/avatars/0.png"
-                                        }}
-                                    />
+                                    <GameIcon game={game} size={64} alt={game.name} className="h-8 w-8 rounded-md object-cover bg-muted shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium truncate">{game.name}</p>
                                         <div className="flex items-center gap-1.5">

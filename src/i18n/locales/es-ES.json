@@ -1,10 +1,6 @@
 {
-  "app": {
-    "title": "Disactivity Steam"
-  },
   "search": {
     "placeholder": "Buscar juegos por nombre o ID...",
-    "button": "Buscar",
     "steamOnlyFilter": "Mostrar solo juegos de la biblioteca de Steam"
   },
   "actions": {
@@ -25,15 +21,20 @@
     "title": "Ejecutando ahora"
   },
   "gameCard": {
-    "running": "Ejecutando",
     "executables": "Ejecutables",
     "id": "ID",
     "steamOnly": "Discord no tiene ejecutable para este juego. Se ejecuta en modo biblioteca de Steam: se crea una instalación falsa en tu biblioteca de Steam (sin descarga, el juego no necesita estar en tu cuenta) que se elimina al detenerlo.",
-    "runViaSteam": "Ejecutar vía biblioteca de Steam"
+    "runViaSteam": "Ejecutar vía biblioteca de Steam",
+    "resetTimer": "Reiniciar el tiempo",
+    "resetTimerHint": "Reiniciar el tiempo: el temporizador de la misión empieza de cero. El juego sigue en ejecución y Discord conserva el progreso que ya contó."
   },
   "pagination": {
+    "label": "Paginación",
     "previous": "Anterior",
     "next": "Siguiente",
+    "previousAria": "Ir a la página anterior",
+    "nextAria": "Ir a la página siguiente",
+    "morePages": "Más páginas",
     "goToPage": "Ir a página:",
     "of": "de"
   },
@@ -89,6 +90,10 @@
       "title": "Juego detenido",
       "description": "{{name}} ha sido detenido."
     },
+    "timerReset": {
+      "title": "Tiempo reiniciado",
+      "description": "El temporizador de {{name}} empezó de cero."
+    },
     "failedToStopGame": {
       "title": "Error al detener el juego"
     },
@@ -100,22 +105,6 @@
     },
     "failedToUpdateFavorites": {
       "title": "Error al actualizar favoritos"
-    },
-    "updateDownloading": {
-      "title": "Descargando actualización...",
-      "description": "Descargando versión {{version}} ({{progress}}%)"
-    },
-    "updateInstalling": {
-      "title": "Instalando actualización...",
-      "description": "Por favor espera mientras se instala la actualización."
-    },
-    "updateNoUpdates": {
-      "title": "Sin actualizaciones",
-      "description": "Estás usando la última versión."
-    },
-    "updateCheckFailed": {
-      "title": "Error al verificar actualizaciones",
-      "description": "No se pudo verificar actualizaciones: {{error}}"
     },
     "discordRestartNeeded": {
       "title": "Reinicia Discord si hace falta",
@@ -129,8 +118,7 @@
   },
   "taskManager": {
     "title": "Juegos en Ejecución",
-    "stopAll": "Detener Todos",
-    "noGames": "No hay juegos en ejecución"
+    "stopAll": "Detener Todos"
   },
   "settings": {
     "title": "Configuración",

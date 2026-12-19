@@ -4,9 +4,9 @@ import { useState, useEffect, memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus } from "lucide-react"
+import { Info, Play, Square, Loader2, Star, ChevronDown, Gamepad2, ListPlus, RotateCcw } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useSettings } from "@/lib/settings"
+import { useIconHash } from "@/lib/app-icons"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -57,6 +57,9 @@ interface GameCardProps {
     isLoading: boolean
     isFavorite: boolean
     startTime?: number
+    /** Quest timer settings, given by the list so a settings change elsewhere leaves the cards alone */
+    questTimerEnabled: boolean
+    questTimerMinutes: number
     onStart: (game: Game, selectedExecutable?: string, useSteam?: boolean) => void
     onStop: (gameId: string) => void
     onToggleFavorite: (gameId: string) => void
@@ -64,13 +67,33 @@ interface GameCardProps {
     queuePosition?: number
     /** Only given in queue mode; without it the queue button is not shown */
     onToggleQueue?: (gameId: string) => void
+    /** Starts the game's time over from zero while it keeps running */
+    onResetTimer?: (gameId: string) => void
 }
 
-export function getGameIconUrl(game: Game, size: number = 64): string {
-    if (game.icon_hash) {
-        return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png?size=${size}&keep_aspect_ratio=false`
+const FALLBACK_ICON = "https://cdn.discordapp.com/embed/avatars/0.png"
+
+function getGameIconUrl(game: Game, size: number, iconHash: string | null): string {
+    if (iconHash) {
+        return `https://cdn.discordapp.com/app-icons/${game.id}/${iconHash}.png?size=${size}&keep_aspect_ratio=false`
     }
-    return "https://cdn.discordapp.com/embed/avatars/0.png"
+    return FALLBACK_ICON
+}
+
+/** The game's icon, fetched from Discord when the games list has none */
+export function GameIcon({ game, size, className, alt = "" }: { game: Game; size: number; className?: string; alt?: string }) {
+    const iconHash = useIconHash(game.id, game.icon_hash)
+    return (
+        <img
+            src={getGameIconUrl(game, size, iconHash)}
+            alt={alt}
+            className={className}
+            onError={(e) => {
+                // Offline the fallback fails too: setting it again would retry forever
+                if (e.currentTarget.src !== FALLBACK_ICON) e.currentTarget.src = FALLBACK_ICON
+            }}
+        />
+    )
 }
 
 export function formatElapsedTime(ms: number): string {
@@ -85,7 +108,7 @@ export function formatElapsedTime(ms: number): string {
 
 // Memoized: the app re-renders on every key typed in the search and every game start or
 // stop, and only the cards whose own props changed need to follow
-export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, onStart, onStop, onToggleFavorite, queuePosition = 0, onToggleQueue }: GameCardProps) {
+export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isFavorite, startTime, questTimerEnabled, questTimerMinutes, onStart, onStop, onToggleFavorite, queuePosition = 0, onToggleQueue, onResetTimer }: GameCardProps) {
     const { t } = useTranslation()
     const [elapsed, setElapsed] = useState(0)
 
@@ -101,8 +124,7 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
         return () => clearInterval(interval)
     }, [isRunning, startTime])
 
-    const settings = useSettings()
-    const questTimerMs = settings.questTimerMinutes * 60 * 1000
+    const questTimerMs = questTimerMinutes * 60 * 1000
     const progress = Math.min((elapsed / questTimerMs) * 100, 100)
 
     const win32Executables = getWin32Executables(game)
@@ -130,14 +152,7 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                     : "border-border/50 game-card-glass"
         }`}>
             <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md bg-muted/50 max-sm:h-11 max-sm:w-11">
-                <img
-                    src={getGameIconUrl(game, 128)}
-                    alt={game.name}
-                    className="object-cover w-full h-full"
-                    onError={(e) => {
-                        (e.target as HTMLImageElement).src = "/placeholder.svg"
-                    }}
-                />
+                <GameIcon game={game} size={128} alt={game.name} className="object-cover w-full h-full" />
                 {isRunning && (
                     <div className="absolute inset-0 flex items-center justify-center bg-green-500/20">
                         <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
@@ -165,6 +180,24 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                             {formatElapsedTime(elapsed)}
                         </span>
                     )}
+                    {isRunning && onResetTimer && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    onClick={() => onResetTimer(game.id)}
+                                    disabled={isLoading}
+                                    aria-label={t("gameCard.resetTimer")}
+                                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-50"
+                                >
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="max-w-xs">
+                                {t("gameCard.resetTimerHint")}
+                            </TooltipContent>
+                        </Tooltip>
+                    )}
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Info className="h-4 w-4 text-muted-foreground hover:text-foreground cursor-help shrink-0" />
@@ -190,7 +223,7 @@ export const GameCard = memo(function GameCard({ game, isRunning, isLoading, isF
                     </Tooltip>
                 </div>
                 <span className="block truncate max-w-full text-xs text-muted-foreground font-mono max-sm:text-[10px]">{t("gameCard.id")}: {game.id}</span>
-                {isRunning && settings.questTimerEnabled && (
+                {isRunning && questTimerEnabled && (
                     <div className="mt-1.5 flex items-center gap-2">
                         <div className="flex-1 h-1.5 rounded-full bg-muted/50 overflow-hidden">
                             <div

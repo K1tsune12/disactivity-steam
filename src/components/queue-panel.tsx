@@ -25,7 +25,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { formatElapsedTime, getGameIconUrl, type Game } from "@/components/game-card"
+import { formatElapsedTime, GameIcon, type Game } from "@/components/game-card"
 import type { QueueControls } from "@/hooks/use-queue-runner"
 import { toast } from "sonner"
 import {
@@ -353,14 +353,7 @@ export function QueuePanel({ gamesById, controls, ready, onOpenSettings }: Queue
                                     >
                                         <span className="w-5 shrink-0 text-right text-xs text-muted-foreground">{index + 1}</span>
                                         {game && (
-                                            <img
-                                                src={getGameIconUrl(game, 32)}
-                                                alt=""
-                                                className="h-6 w-6 shrink-0 rounded object-cover"
-                                                onError={(e) => {
-                                                    (e.target as HTMLImageElement).src = "/placeholder.svg"
-                                                }}
-                                            />
+                                            <GameIcon game={game} size={32} className="h-6 w-6 shrink-0 rounded object-cover" />
                                         )}
                                         <span className={cn("min-w-0 flex-1 truncate text-sm", !game && "text-muted-foreground")}>
                                             {game ? game.name : t("queue.missingGame", { id: gameId })}

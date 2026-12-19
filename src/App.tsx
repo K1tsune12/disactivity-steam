@@ -85,6 +85,41 @@ function wasTimerHandled(handled: Map<string, number>, gameId: string, startTime
     return handledStart !== undefined && Math.abs(handledStart - startTime) < SAME_RUN_TOLERANCE_MS
 }
 
+// "Restart the time" on a running game: game id -> the run's real start time and when its
+// time was restarted. Kept across a page reload and a takeover after an app restart, with
+// the same tolerance as above to tell that run apart from a later one of the same game.
+const TIMER_RESETS_KEY = "disactivityTimerResets"
+
+interface TimerReset {
+    startedAt: number
+    resetAt: number
+}
+
+function readTimerResets(): Map<string, TimerReset> {
+    try {
+        const stored = JSON.parse(localStorage.getItem(TIMER_RESETS_KEY) || "{}")
+        if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+            return new Map(
+                Object.entries(stored).filter(
+                    (entry): entry is [string, TimerReset] =>
+                        typeof (entry[1] as TimerReset)?.startedAt === "number" && typeof (entry[1] as TimerReset)?.resetAt === "number"
+                )
+            )
+        }
+    } catch {
+        // Start fresh
+    }
+    return new Map()
+}
+
+function saveTimerResets(resets: Map<string, TimerReset>) {
+    try {
+        localStorage.setItem(TIMER_RESETS_KEY, JSON.stringify(Object.fromEntries(resets)))
+    } catch {
+        // Only matters after a reload or restart
+    }
+}
+
 // How often the running games are checked against the backend, to drop games whose
 // process ended outside the app (killed in Task Manager, crashed)
 const RUNNING_SYNC_INTERVAL_MS = 10000
@@ -177,6 +212,7 @@ export default function GameLauncher() {
     const [settingsTab, setSettingsTab] = useState<SettingsTab>("general")
     const settings = useSettings()
     const [games, setGames] = useState<Game[]>([])
+    const gamesById = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
     const [currentPage, setCurrentPage] = useState(1)
     const [isLoading, setIsLoading] = useState(true)
     const [isRefreshing, setIsRefreshing] = useState(false)
@@ -184,6 +220,17 @@ export default function GameLauncher() {
     const [loadingGames, setLoadingGames] = useState<Set<string>>(new Set())
     const [favorites, setFavorites] = useState<Set<string>>(new Set())
     const [gameStartTimes, setGameStartTimes] = useState<Map<string, number>>(new Map())
+    const [timerResets, setTimerResets] = useState<Map<string, TimerReset>>(readTimerResets)
+    // Where each running game's time counts from: its start, or when its time was restarted.
+    // The quest timer, the cards and the title bar use it; the queue keeps the real start.
+    const timerStartTimes = useMemo(() => {
+        const map = new Map<string, number>()
+        gameStartTimes.forEach((startedAt, gameId) => {
+            const reset = timerResets.get(gameId)
+            map.set(gameId, reset && Math.abs(reset.startedAt - startedAt) < SAME_RUN_TOLERANCE_MS ? reset.resetAt : startedAt)
+        })
+        return map
+    }, [gameStartTimes, timerResets])
     // The running games were read from the backend once (they survive a page reload)
     const [runningSynced, setRunningSynced] = useState(false)
     const mainRef = useRef<HTMLElement>(null)
@@ -264,17 +311,19 @@ export default function GameLauncher() {
     // stop, so a sync answer that was sent before one of them is thrown away. Resolves to
     // false when that happened (the running games were not updated).
     const runningVersion = useRef(0)
-    const syncRunningGames = useStableCallback(async (): Promise<boolean> => {
-        const version = runningVersion.current
-        const running = await invoke<RunningGameInfo[]>("get_running_games")
+    // Games being stopped right now: the backend drops them before their stop returns,
+    // which is no reason to report them as closed outside the app
+    const stoppingIds = useRef(new Set<string>())
+    /** Apply a get_running_games answer read at `version`; false if it came too late */
+    const applyRunningGames = useStableCallback((running: RunningGameInfo[], version: number): boolean => {
         if (version !== runningVersion.current) return false
 
         // Games shown as running that the backend dropped: their process ended outside
         // the app (Task Manager, crash), so Discord no longer sees them
         const backendIds = new Set(running.map((game) => game.id))
         runningGames.forEach((gameId) => {
-            if (backendIds.has(gameId)) return
-            const name = games.find((g) => g.id === gameId)?.name || gameId
+            if (backendIds.has(gameId) || stoppingIds.current.has(gameId)) return
+            const name = gamesById.get(gameId)?.name || gameId
             notify(name, { key: "notifications.gameEnded.body" }).catch(console.error)
         })
 
@@ -289,6 +338,11 @@ export default function GameLauncher() {
                 : new Map(running.map((game) => [game.id, game.started_at]))
         )
         return true
+    })
+    const syncRunningGames = useStableCallback(async (): Promise<boolean> => {
+        const version = runningVersion.current
+        const running = await invoke<RunningGameInfo[]>("get_running_games")
+        return applyRunningGames(running, version)
     })
 
     useEffect(() => {
@@ -463,10 +517,13 @@ export default function GameLauncher() {
 
     /** Resolves to false if the backend could not stop the game (an error message was shown) */
     const handleStopGame = useStableCallback(async (gameId: string): Promise<boolean> => {
-        const game = games.find((g) => g.id === gameId)
+        const game = gamesById.get(gameId)
         setLoadingGames((prev) => new Set(prev).add(gameId))
+        stoppingIds.current.add(gameId)
 
         try {
+            // A sync already on its way may still list the game: thrown away
+            runningVersion.current++
             await invoke("stop_game", { gameId })
 
             runningVersion.current++
@@ -490,6 +547,7 @@ export default function GameLauncher() {
             })
             return false
         } finally {
+            stoppingIds.current.delete(gameId)
             setLoadingGames((prev) => {
                 const next = new Set(prev)
                 next.delete(gameId)
@@ -523,12 +581,12 @@ export default function GameLauncher() {
     // stops, so the timer's stop or close action would cut its turn short. While a queue
     // runs, the app is never closed by a timer (the queue has its own end action).
     const timerHandled = useRef<Map<string, number>>(readTimerHandled())
-    const handleTimerEnd = async (gameId: string, notifyOnly: boolean) => {
+    const handleTimerEnd = useStableCallback(async (gameId: string, notifyOnly: boolean) => {
         const current = getSettings()
         if (current.soundOnTimerEnd) {
             playSound(current.timerSound).catch(console.error)
         }
-        const name = games.find((g) => g.id === gameId)?.name || "Game"
+        const name = gamesById.get(gameId)?.name || "Game"
         const minutes = current.questTimerMinutes
 
         if (current.timerEndAction === "none" || notifyOnly) {
@@ -545,18 +603,18 @@ export default function GameLauncher() {
         } else if (current.notifyOnTimerEnd) {
             await notify(name, { key: "notifications.timerEnd.stopped", values: { count: minutes } })
         }
-    }
+    })
 
     useEffect(() => {
-        if (!settings.questTimerEnabled) return
+        if (!settings.questTimerEnabled || timerStartTimes.size === 0) return
         const timerMs = settings.questTimerMinutes * 60 * 1000
         const interval = setInterval(() => {
             const queueRun = getQueue().run
-            gameStartTimes.forEach((startTime, gameId) => {
+            timerStartTimes.forEach((startTime, gameId) => {
                 if (Date.now() - startTime < timerMs || wasTimerHandled(timerHandled.current, gameId, startTime)) return
                 // Keep only the games still running, so the stored list doesn't grow
                 for (const id of [...timerHandled.current.keys()]) {
-                    if (!gameStartTimes.has(id)) timerHandled.current.delete(id)
+                    if (!timerStartTimes.has(id)) timerHandled.current.delete(id)
                 }
                 timerHandled.current.set(gameId, startTime)
                 saveTimerHandled(timerHandled.current)
@@ -567,7 +625,7 @@ export default function GameLauncher() {
             })
         }, 5000)
         return () => clearInterval(interval)
-    }, [settings, gameStartTimes, games])
+    }, [settings.questTimerEnabled, settings.questTimerMinutes, timerStartTimes])
 
     // "Close Disactivity after" schedule, independent from the games
     useEffect(() => {
@@ -585,6 +643,21 @@ export default function GameLauncher() {
         return () => clearInterval(interval)
     }, [settings.autoCloseAt, settings.autoCloseMinutes])
 
+    // Starts the game's time over from zero. The game keeps running: Discord keeps the
+    // progress it already counted, only the app's timer and its end action start again.
+    const handleResetTimer = useStableCallback((gameId: string) => {
+        const startedAt = gameStartTimes.get(gameId)
+        if (startedAt === undefined) return
+        const next = new Map([...timerResets].filter(([id]) => gameStartTimes.has(id)))
+        next.set(gameId, { startedAt, resetAt: Date.now() })
+        saveTimerResets(next)
+        setTimerResets(next)
+        const name = gamesById.get(gameId)?.name || gameId
+        toast.success(t("toast.timerReset.title"), {
+            description: t("toast.timerReset.description", { name }),
+        })
+    })
+
     const handleToggleFavorite = useStableCallback(async (gameId: string) => {
         try {
             const isFavorite = await invoke<boolean>("toggle_favorite", { gameId })
@@ -597,7 +670,7 @@ export default function GameLauncher() {
                 }
                 return next
             })
-            const game = games.find((g) => g.id === gameId)
+            const game = gamesById.get(gameId)
             toast.success(isFavorite ? t("toast.addedToFavorites.title") : t("toast.removedFromFavorites.title"), {
                 description: game?.name || gameId,
             })
@@ -615,8 +688,6 @@ export default function GameLauncher() {
             })
         }
     })
-
-    const gamesById = useMemo(() => new Map(games.map((game) => [game.id, game])), [games])
 
     // Starts a game the way a click on its Run button does
     const startGameDefault = useStableCallback((game: Game) => handleStartGame(game, undefined, isSteamOnly(game)))
@@ -658,8 +729,9 @@ export default function GameLauncher() {
         startGame: startGameDefault,
         stopGame: handleStopGame,
         refreshRunning: async () => {
+            const version = runningVersion.current
             const running = await invoke<RunningGameInfo[]>("get_running_games")
-            syncRunningGames().catch(console.error)
+            applyRunningGames(running, version)
             return new Map(running.map((game) => [game.id, game.started_at]))
         },
         onFinished: (played) => void handleQueueFinished(played).catch(console.error),
@@ -671,6 +743,7 @@ export default function GameLauncher() {
         },
     })
 
+    const closeSettings = useCallback(() => setSettingsOpen(false), [])
     const openSettings = (tab: SettingsTab) => {
         setSettingsTab(tab)
         setSettingsOpen(true)
@@ -788,9 +861,12 @@ export default function GameLauncher() {
 
     // Separate favorites and non-favorites from filtered games
     const { favoriteGames, nonFavoriteGames } = useMemo(() => {
-        const idle = filteredGames.filter((game) => !runningGames.has(game.id))
-        const favs = idle.filter((game) => favorites.has(game.id))
-        const nonFavs = idle.filter((game) => !favorites.has(game.id))
+        const favs: Game[] = []
+        const nonFavs: Game[] = []
+        for (const game of filteredGames) {
+            if (runningGames.has(game.id)) continue
+            ;(favorites.has(game.id) ? favs : nonFavs).push(game)
+        }
         return { favoriteGames: favs, nonFavoriteGames: nonFavs }
     }, [filteredGames, favorites, runningGames])
 
@@ -807,7 +883,10 @@ export default function GameLauncher() {
             isRunning={runningGames.has(game.id)}
             isLoading={loadingGames.has(game.id)}
             isFavorite={favorites.has(game.id)}
-            startTime={gameStartTimes.get(game.id)}
+            startTime={timerStartTimes.get(game.id)}
+            questTimerEnabled={settings.questTimerEnabled}
+            questTimerMinutes={settings.questTimerMinutes}
+            onResetTimer={handleResetTimer}
             onStart={handleStartGame}
             onStop={handleStopGame}
             onToggleFavorite={handleToggleFavorite}
@@ -853,15 +932,15 @@ export default function GameLauncher() {
         runningGames.forEach((gameId) => {
             // After a reload the list may have failed to load while the game still runs:
             // keep it listed by ID so it can still be stopped
-            const game = games.find((g) => g.id === gameId) || { id: gameId, name: gameId, icon_hash: "" }
+            const game = gamesById.get(gameId) || { id: gameId, name: gameId, icon_hash: "" }
             map.set(gameId, {
                 game,
                 isLoading: loadingGames.has(gameId),
-                startTime: gameStartTimes.get(gameId) || Date.now(),
+                startTime: timerStartTimes.get(gameId) || Date.now(),
             })
         })
         return map
-    }, [runningGames, loadingGames, games, gameStartTimes])
+    }, [runningGames, loadingGames, gamesById, timerStartTimes])
 
     return (
         <div className="app-shell h-screen flex flex-col bg-background/90 dark:bg-background/80 font-sans antialiased overflow-hidden">
@@ -873,7 +952,7 @@ export default function GameLauncher() {
                     setSettingsOpen((open) => !open)
                 }}
             />
-            {settingsOpen && <SettingsPanel initialTab={settingsTab} onClose={() => setSettingsOpen(false)} />}
+            {settingsOpen && <SettingsPanel initialTab={settingsTab} onClose={closeSettings} />}
 
             <ScrollArea className="flex-1 mt-10">
                 <main ref={mainRef} className="mx-5 pb-5 overflow-hidden max-sm:mx-2 max-sm:pb-3">

@@ -1,10 +1,6 @@
 {
-  "app": {
-    "title": "Disactivity Steam"
-  },
   "search": {
     "placeholder": "Search games by name or ID...",
-    "button": "Search",
     "steamOnlyFilter": "Show only Steam library games"
   },
   "actions": {
@@ -25,15 +21,20 @@
     "title": "Running now"
   },
   "gameCard": {
-    "running": "Running",
     "executables": "Executables",
     "id": "ID",
     "steamOnly": "Discord has no executable for this game. It runs in Steam library mode: a fake install is created in your Steam library (no download, the game does not need to be in your account) and removed when stopped.",
-    "runViaSteam": "Run via Steam library"
+    "runViaSteam": "Run via Steam library",
+    "resetTimer": "Restart the time",
+    "resetTimerHint": "Restart the time: the quest timer starts over from zero. The game keeps running and Discord keeps the progress it already counted."
   },
   "pagination": {
+    "label": "Pagination",
     "previous": "Previous",
     "next": "Next",
+    "previousAria": "Go to previous page",
+    "nextAria": "Go to next page",
+    "morePages": "More pages",
     "goToPage": "Go to page:",
     "of": "of"
   },
@@ -89,6 +90,10 @@
       "title": "Game stopped",
       "description": "{{name}} has been stopped."
     },
+    "timerReset": {
+      "title": "Time restarted",
+      "description": "The timer of {{name}} started over from zero."
+    },
     "failedToStopGame": {
       "title": "Failed to stop game"
     },
@@ -100,22 +105,6 @@
     },
     "failedToUpdateFavorites": {
       "title": "Failed to update favorites"
-    },
-    "updateDownloading": {
-      "title": "Downloading update...",
-      "description": "Downloading version {{version}} ({{progress}}%)"
-    },
-    "updateInstalling": {
-      "title": "Installing update...",
-      "description": "Please wait while the update is being installed."
-    },
-    "updateNoUpdates": {
-      "title": "No updates available",
-      "description": "You are running the latest version."
-    },
-    "updateCheckFailed": {
-      "title": "Update check failed",
-      "description": "Could not check for updates: {{error}}"
     },
     "discordRestartNeeded": {
       "title": "Restart Discord if needed",
@@ -129,8 +118,7 @@
   },
   "taskManager": {
     "title": "Running Games",
-    "stopAll": "Stop All Games",
-    "noGames": "No games running"
+    "stopAll": "Stop All Games"
   },
   "settings": {
     "title": "Settings",
