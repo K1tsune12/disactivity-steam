@@ -9,6 +9,7 @@
 - One unexpected entry in Discord's games list no longer makes the whole list fail to load.
 - The page buttons at the bottom of the list follow the app language.
 - Faster and lighter: fewer re-renders, the games list is saved without being copied, sounds free their memory, and the icons of the page on screen load first.
+- Security updates for the app's network and TLS libraries (quinn, rustls, h2, serde_json and others).
 
 ### ⬆️ Updating from 1.4.0
 - Click the update button in the title bar when it shows up, for the installer or the portable exe. Running games keep running through the update.
