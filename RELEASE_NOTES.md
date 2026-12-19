@@ -1,15 +1,16 @@
 ### ✨ What's new
-- ▶️ **Running now**: the games you start move to a section at the top of the list, oldest first, so they are always in sight. The footer shows how many are running.
-- 🔽 **Foldable sections**: click the Running now or Favorites header to fold it. The app remembers which ones are folded.
-- 🛟 **Games survive a crash**: if Disactivity crashes or is closed by force, the next launch takes over the fake games that are still running, with their timers, instead of stopping them. Anything left behind that is no longer running is cleaned up as before.
-- 🔄 **Games survive updates**: an automatic update no longer stops the running games. The new version takes them over when it opens.
+- 🔁 **Restart the time**: a new button next to a running game's time starts its quest timer over from zero. The game keeps running and Discord keeps the progress it already counted. Useful when a new quest for the same game shows up.
+- 🖼️ **Icons for every game**: about a quarter of Discord's list comes without an icon, so those games showed a gray placeholder. The app now looks each one up on Discord and saves it.
+- 🧩 **Steam library mode, fewer Discord restarts**: a Steam game that ran stays listed until the app closes, so stopping it and starting it again no longer asks for another Discord restart.
 
 ### 🐛 Fixes
-- A game whose quest timer had already ended no longer sends the timer notification a second time after the app restarts.
+- Stopping a game no longer shows a wrong "closed outside Disactivity" message now and then.
+- One unexpected entry in Discord's games list no longer makes the whole list fail to load.
+- The page buttons at the bottom of the list follow the app language.
+- Faster and lighter: fewer re-renders, the games list is saved without being copied, sounds free their memory, and the icons of the page on screen load first.
 
-### ⬆️ Updating from 1.3.0
-- Click the update button in the title bar when it shows up, for the installer or the portable exe.
-- Version 1.3.0 still stops the games when it updates, so start them again after this update. From 1.4.0 on, they keep running.
+### ⬆️ Updating from 1.4.0
+- Click the update button in the title bar when it shows up, for the installer or the portable exe. Running games keep running through the update.
 
 ### 📥 Downloads
 - `Disactivity.Steam_<version>_x64-setup.exe`: installer, recommended

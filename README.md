@@ -32,12 +32,13 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 
 ## ✨ Features
 
-- 🎮 **Thousands of games**: browse and search Discord's whole detectable games list
+- 🎮 **Thousands of games**: browse and search Discord's whole detectable games list, each with its icon (looked up on Discord when the list has none)
 - 🧩 **Steam library mode**: run games that have no executable on Discord's list, as long as they have a Steam ID
 - 💾 **No download needed**: the game does not need to be installed, and it does not need to be in your Steam account
 - ▶️ **Running now**: the games you start move to a section at the top of the list, oldest first
 - ⭐ **Favorites**: favorite Steam games are prepared when the app opens, so one Discord restart covers all of them. The Running now and Favorites sections can be folded
 - ⏱️ **Quest timer**: progress bar for quests of 15, 30, 45 or 60 minutes, or any length you add, with a notification and an optional action when it ends (stop the game, or stop it and close the app)
+- 🔁 **Restart the time**: a button on a running game starts its quest timer over from zero, without stopping the game
 - 📋 **Queue mode**: play saved lists of games one after another, each for the time you choose, with optional breaks. Off by default
 - 🔌 **Scheduled close**: close Disactivity after a number of minutes, independent from the games
 - 🔎 **Search and filter**: search by name, Discord ID, Steam ID or a pasted Steam link, or show only the games that run through the Steam library
@@ -125,7 +126,7 @@ When you run one of these games, Disactivity Steam:
 1. Checks whether the game is really installed in one of your Steam libraries. If it is, it uses that folder and does not touch any Steam file
 2. If not, it writes an `appmanifest_<id>.acf` marked as installed (so Steam does not try to download anything), adds the app ID to `libraryfolders.vdf` and creates the game folder
 3. Starts the fake process from `<game folder>/_disactivity/`
-4. When you stop the game (or unfavorite it, or close the app), removes exactly what it created
+4. When you close the app (or unfavorite a game that never ran), removes exactly what it created. A game that ran stays listed until then, so stopping and starting it again needs no new Discord restart
 
 What was created is also saved to `%APPDATA%\disactivity\disactivity_steam_sessions.json`, so if the app is killed or crashes, the next launch takes over the games that are still running and cleans up the rest. While games are running, the app checks every minute that its entries are still there and puts them back if Steam rewrote its files.
 
@@ -197,6 +198,8 @@ disactivity-steam/
 - Queue mode with saved lists
 - Running games shown on top, foldable Running now and Favorites sections
 - Games left running by a crash or an update are taken over instead of stopped
+- Restart a running game's quest time
+- Icons for the games Discord lists without one
 - Tray menu with running games, favorites and the queue
 - Start with Windows
 - Choice of main color
