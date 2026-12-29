@@ -93,20 +93,17 @@ pub fn choose_renderer() {
     }
 }
 
-/// Steam's Game Mode opens the app in the size of the screen without scaling it, too small
-/// to read on a TV. The Steam Deck's own screen, 800 pixels high, keeps the normal size.
-/// Returns the zoom in use.
+/// How much larger the interface has to be. Steam's Game Mode opens the app in the size of
+/// the screen without scaling it, too small to read on a TV. The Steam Deck's own screen,
+/// 800 pixels high, keeps the normal size.
 #[tauri::command]
-pub fn fit_game_mode(window: tauri::WebviewWindow) -> f64 {
+pub fn game_mode_scale(window: tauri::WebviewWindow) -> f64 {
     if std::env::var("XDG_CURRENT_DESKTOP").map_or(true, |desktop| desktop != "gamescope") {
         return 1.0;
     }
-    let Ok(size) = window.inner_size() else {
-        return 1.0;
-    };
-    let zoom = (f64::from(size.height) / 800.0).min(f64::from(size.width) / 650.0).clamp(1.0, 3.0);
-    let _ = window.set_zoom(zoom);
-    zoom
+    window.inner_size().map_or(1.0, |size| {
+        (f64::from(size.height) / 800.0).min(f64::from(size.width) / 650.0).clamp(1.0, 3.0)
+    })
 }
 
 /// Started hidden at sign-in, but no tray showed up: show the window instead
