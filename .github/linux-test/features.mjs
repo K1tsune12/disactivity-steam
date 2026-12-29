@@ -195,8 +195,13 @@ try {
     const resumed = () => ["Stop Hades", "Stop Symbiosis"].every((text) => trayMenu().includes(text))
     check(await waitFor(resumed, 20000), "the updated app has the games running")
     check(!fs.existsSync(`${config}/disactivity/resume_after_update.json`), "the list of games to start again is gone")
+    // Discord looks every five seconds. The first look replaces the list of the old version, and
+    // can fall between the two versions, when no game runs: then only the next one has them.
+    const updated = Date.now()
     await sleep(6000)
-    check(detected().includes(HADES) && detected().includes(SYMBIOSIS), "Discord detects them after the update")
+    const first = detected()
+    const both = () => detected().includes(HADES) && detected().includes(SYMBIOSIS)
+    check(await waitFor(both, 14000), "Discord detects them after the update", `first ${first.length}, then ${detected().length} after ${Date.now() - updated} ms`)
 
     // Quit from the tray, then what the desktop does at sign-in
     trayClick("Quit")
