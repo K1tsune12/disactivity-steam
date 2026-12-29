@@ -52,7 +52,7 @@ class P(gdb.Breakpoint):
     n = 0
     def stop(self):
         self.n += 1
-        if self.n in (3, 6):
+        if self.n in (1, 2, 3):
             t = int(gdb.parse_and_eval("$rdi"))
             for off in range(0x0, 0xf8, 8):
                 v = int(gdb.parse_and_eval("*(unsigned long*)%d" % (t + off)))
