@@ -1672,8 +1672,15 @@ fn start_game(
     let (temp_dir, final_exe_path) = setup_game_executable(&game_id, &exe_path)?;
 
     // Start the process
+    // On Linux Discord compares its rule with the raw command line, where a null byte and
+    // not a space separates the arguments: only a single argument can match "-game x"
+    let arguments = if cfg!(target_os = "linux") {
+        Some(arguments.trim().to_string()).filter(|line| !line.is_empty()).into_iter().collect()
+    } else {
+        split_arguments(&arguments)
+    };
     let process = slave_command(&final_exe_path, hide_window)
-        .args(split_arguments(&arguments))
+        .args(arguments)
         .spawn()
         .map_err(|e| {
             // Cleanup on failure
