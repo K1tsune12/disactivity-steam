@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -46,7 +46,7 @@ jobs:
           mkdir out
           cp src-tauri/target/release/bundle/appimage/*.AppImage "out/Disactivity.Steam_linux-prototype_x86_64.AppImage"
           ls -la out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: disactivity-steam-linux-${{ github.sha }}
           path: out/*
@@ -56,11 +56,11 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: app
           merge-multiple: true
@@ -75,7 +75,7 @@ jobs:
           chmod +x app/*.AppImage
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & bash .github/linux-test/run.sh "$PWD"/app/*.AppImage "$PWD/results"'
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-test-results
           path: results/*
@@ -85,14 +85,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: app
           merge-multiple: true
       - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/work" -w /work archlinux:latest bash -c 'bash .github/linux-test/steamos.sh app/*.AppImage results'
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: steamos-like-results
           path: results/*
