@@ -40,7 +40,7 @@ interface FetchGamesResponse {
     /** Why the download failed (a short code, see describeFetchError), when an expired
      *  cache from `cached_at` was used instead */
     fetch_error: string | null
-    cached_at: string | null
+    cached_at: number | null
 }
 
 interface StartGameResponse {

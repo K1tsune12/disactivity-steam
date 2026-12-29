@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -6,6 +5,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tauri::Manager;
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -15,10 +15,11 @@ const DISCORD_NON_GAMES_API_URL: &str = "https://discord.com/api/v9/applications
 
 // v2: the cache now keeps games without executables (Steam mode)
 // v3: executables keep their command-line arguments
-const CACHE_FILE_NAME: &str = "disactivity_games_cache_v3.json";
-const OLD_CACHE_FILE_NAMES: [&str; 1] = ["disactivity_games_cache_v2.json"];
+// v4: the timestamp is in Unix milliseconds
+const CACHE_FILE_NAME: &str = "disactivity_games_cache_v4.json";
+const OLD_CACHE_FILE_NAMES: [&str; 2] = ["disactivity_games_cache_v2.json", "disactivity_games_cache_v3.json"];
 const FAVORITES_FILE_NAME: &str = "disactivity_favorites.json";
-const CACHE_EXPIRY_DAYS: i64 = 2;
+const CACHE_EXPIRY_MILLIS: i64 = 2 * 24 * 60 * 60 * 1000;
 
 // Embedded slave executable bytes (built in release mode)
 const SLAVE_EXE: &[u8] = include_bytes!("../slave/target/release/slave.exe");
@@ -111,6 +112,13 @@ impl Drop for AdoptedProcess {
             windows_sys::Win32::Foundation::CloseHandle(self.handle());
         }
     }
+}
+
+/// Current time in Unix milliseconds, like Date.now() in the window
+fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
 /// When a process was created, as a FILETIME value
@@ -258,7 +266,7 @@ impl Game {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct CacheData {
-    timestamp: DateTime<Utc>,
+    timestamp: i64,
     games: Vec<Game>,
 }
 
@@ -267,9 +275,9 @@ pub struct FetchGamesResponse {
     pub games: Vec<Game>,
     pub from_cache: bool,
     /// Why the list couldn't be downloaded, when an expired cache was used instead
-    /// (offline, Discord down, rate limited...). Its date (RFC 3339) is in `cached_at`.
+    /// (offline, Discord down, rate limited...). Its date (Unix milliseconds) is in `cached_at`.
     pub fetch_error: Option<String>,
-    pub cached_at: Option<String>,
+    pub cached_at: Option<i64>,
 }
 
 fn get_cache_path() -> Option<PathBuf> {
@@ -285,14 +293,14 @@ fn read_cache() -> Option<CacheData> {
 /// Same shape as CacheData, borrowing the games instead of copying the whole list
 #[derive(Serialize)]
 struct CacheDataRef<'a> {
-    timestamp: DateTime<Utc>,
+    timestamp: i64,
     games: &'a [Game],
 }
 
 fn write_cache(games: &[Game]) -> Result<(), String> {
     let cache_path = get_cache_path().ok_or("Could not determine cache directory")?;
     let cache_data = CacheDataRef {
-        timestamp: Utc::now(),
+        timestamp: now_millis(),
         games,
     };
     let content = serde_json::to_string(&cache_data).map_err(|e| e.to_string())?;
@@ -307,9 +315,7 @@ fn write_cache(games: &[Game]) -> Result<(), String> {
 }
 
 fn is_cache_valid(cache: &CacheData) -> bool {
-    let now = Utc::now();
-    let cache_age = now.signed_duration_since(cache.timestamp);
-    cache_age.num_days() < CACHE_EXPIRY_DAYS
+    now_millis() - cache.timestamp < CACHE_EXPIRY_MILLIS
 }
 
 // Favorites functions
@@ -417,7 +423,7 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
     let cache = match if force_refresh { None } else { read_cache() } {
         Some(cache) if is_cache_valid(&cache) => {
             return Ok(FetchGamesResponse {
-                cached_at: Some(cache.timestamp.to_rfc3339()),
+                cached_at: Some(cache.timestamp),
                 games: cache.games,
                 from_cache: true,
                 fetch_error: None,
@@ -433,7 +439,7 @@ async fn fetch_games(force_refresh: bool) -> Result<FetchGamesResponse, String> 
         Err(e) => {
             if let Some(cache) = cache {
                 return Ok(FetchGamesResponse {
-                    cached_at: Some(cache.timestamp.to_rfc3339()),
+                    cached_at: Some(cache.timestamp),
                     games: cache.games,
                     from_cache: true,
                     fetch_error: Some(e),
@@ -857,7 +863,7 @@ Get-Process | ForEach-Object {
                 kept_installs.insert(id.clone(), SteamInstall { favorite: false, ..install });
             }
         }
-        let started_at = process.started_at().unwrap_or_else(|| Utc::now().timestamp_millis());
+        let started_at = process.started_at().unwrap_or_else(|| now_millis());
         adopted.insert(
             id,
             RunningGame {
@@ -1393,7 +1399,7 @@ fn start_steam_game(
                     process: GameProcess::Spawned(process),
                     temp_dir: sim_dir,
                     steam: true,
-                    started_at: Utc::now().timestamp_millis(),
+                    started_at: now_millis(),
                 },
                 needs_discord_restart,
             ))
@@ -1590,7 +1596,7 @@ fn start_game(
             process: GameProcess::Spawned(process),
             temp_dir,
             steam: false,
-            started_at: Utc::now().timestamp_millis(),
+            started_at: now_millis(),
         },
     )?;
 
