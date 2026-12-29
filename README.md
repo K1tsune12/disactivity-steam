@@ -160,9 +160,10 @@ npm run tauri build
 
 ### Automatic builds
 
-The [Build workflow](.github/workflows/build.yml) compiles the app on GitHub, so nothing needs to be installed to get a new version:
+The [Build workflow](.github/workflows/build.yml) compiles the app for Windows and Linux on GitHub, from the same code, so nothing needs to be installed to get a new version:
 
-- every push builds the installer and the portable exe and keeps them as an artifact on the workflow run, for testing
+- every push to `dev` builds the Windows installer, the portable exe and the Linux AppImage, and keeps them together as an artifact on the workflow run, for testing
+- the AppImage is also checked against Discord's own game detection (see `.github/linux-test`)
 - pushing a tag such as `v1.1.0` publishes them as a release, with the notes from `RELEASE_NOTES.md` and the `latest.json` used by the updater
 
 The installer is signed for the updater with a key stored in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. A fork of this project needs its own key (`npx tauri signer generate`) and its own `pubkey` and endpoint in `src-tauri/tauri.conf.json`.
