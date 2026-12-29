@@ -1,0 +1,48 @@
+# Temporary: how the detection module reads a game's arguments
+name: Linux probe
+on:
+  push:
+    branches: ["claude/linux-prototype-5d8063"]
+    paths: [".github/workflows/linux-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq flatpak xvfb dbus-x11 openbox >/dev/null
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive flathub com.discordapp.Discord | tail -1
+          cat > /tmp/p.sh <<'S'
+          openbox & APP=com.discordapp.Discord; D=$HOME/.var/app/$APP/detector; mkdir -p $D/{a,b,c,d,e}
+          cp $(which node) $D/node; cp .github/linux-test/detector.cjs $D/
+          sed -i 's|console.log("total"|for (const g of games) console.log("fields", JSON.stringify([g.exePath, g.cmdLine, g.name])); console.log("total"|' $D/detector.cjs
+          curl -s https://discord.com/api/v9/games/detectable -o $D/all.json
+          python3 - $D <<'P'
+          import json,sys
+          D=sys.argv[1]; g=json.load(open(D+"/all.json"))
+          for x in g:
+              for e in x.get("executables") or []:
+                  if e["name"]=="hl2.exe" or "garrysmod" in str(e.get("arguments")): print("RULE",x["name"],json.dumps(e))
+          print("WITH ARGUMENTS", sum(1 for x in g if any(e.get("arguments") for e in x.get("executables") or [])))
+          # A made-up rule per variant, so each one is told apart
+          json.dump([{"id":v,"name":v,"executables":[{"os":"win32","name":f"{v}/hl2.exe","arguments":"-game garrysmod"}]} for v in "abcde"], open(D+"/list.json","w"))
+          P
+          for v in a b c d e; do cp /usr/bin/python3 $D/$v/hl2.exe; done
+          flatpak run --user --env=LD_PRELOAD=libXi.so.6 --command=bash $APP -c "
+            cat > /tmp/w.py <<< 'import time; time.sleep(100)'
+            for v in a b c d e; do cp /usr/bin/sleep $D/\$v/hl2.exe; done
+            bash -c 'exec -a \"$D/a/hl2.exe -game garrysmod\" $D/a/hl2.exe 100' &
+            cp \$(readlink -f /usr/bin/python3) $D/b/hl2.exe; cp $D/b/hl2.exe $D/c/; cp $D/b/hl2.exe $D/d/
+            export PYTHONHOME=/usr
+            $D/b/hl2.exe /tmp/w.py -game garrysmod &
+            $D/c/hl2.exe /tmp/w.py '-game garrysmod' &
+            $D/d/hl2.exe /tmp/w.py -game garrysmod '' &
+            LD_PRELOAD=libXi.so.6 timeout 14 $D/node $D/detector.cjs /app/discord/modules/discord_utils/discord_utils.node $D/list.json $D/out.json"
+          S
+          sed -i 's/^          //' /tmp/p.sh; dbus-run-session -- xvfb-run -a bash /tmp/p.sh 2>&1 | grep -E "RULE|WITH|detected|fields|total|rror"

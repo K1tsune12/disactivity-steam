@@ -207,12 +207,13 @@ printf '"AppState"\n{\n\t"appid"\t\t"%s"\n\t"universe"\t\t"1"\n\t"name"\t\t"%s"\
 exec "$game/$SIM_NAME"
 "#;
 
-/// Whether the user gave this Discord access to the real Steam folder
+/// Whether the user gave this Discord access to the real Steam folder. The answer is
+/// printed because `flatpak enter` does not pass on the exit status.
 fn sees_real_library(pid: u32) -> bool {
     enter_command(pid, &[("MARKER", LIBRARY_MARKER)])
-        .args(["/bin/sh", "-c", r#"[ -e "$HOME/.steam/steam" ] && [ ! -e "$HOME/.steam/steam/$MARKER" ]"#])
-        .status()
-        .is_ok_and(|status| status.success())
+        .args(["/bin/sh", "-c", r#"[ -e "$HOME/.steam/steam" ] && [ ! -e "$HOME/.steam/steam/$MARKER" ] && echo real"#])
+        .output()
+        .is_ok_and(|output| output.stdout.starts_with(b"real"))
 }
 
 /// Whether Steam library mode has to use the real Steam library, like on Windows
