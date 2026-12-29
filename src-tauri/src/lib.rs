@@ -2142,6 +2142,8 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             linux::desktop::tray_available,
             #[cfg(target_os = "linux")]
+            linux::desktop::fit_game_mode,
+            #[cfg(target_os = "linux")]
             linux::desktop::wait_for_discord,
             #[cfg(target_os = "linux")]
             linux::update::check_update,

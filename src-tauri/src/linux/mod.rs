@@ -88,7 +88,6 @@ pub fn setup(app: &tauri::App) {
     desktop::create_tray(app);
     desktop::repair_autostart(app);
     desktop::show_without_tray(app);
-    desktop::fit_game_mode(app);
     update::resume_games(app);
 }
 
