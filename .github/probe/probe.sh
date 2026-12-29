@@ -9,7 +9,9 @@ for n in factorio celeste.exe; do cp /usr/bin/sleep $W/$n; $W/$n 300 & done
 PY=$(readlink -f $(command -v python3)); cp $PY $W/hades.exe
 PYTHONHOME=/usr $W/hades.exe .github/probe/window.py Hades &
 sleep 1
-nm -C $MOD | grep -E " [tT] " | grep -E "discord::(ProcessObserver|DiscordProcessObserver|SteamObserver|GetWindow|IsSteam)|ObservedGames|process_observer|LinuxProcess|discord::util::[A-Za-z]*Process" | grep -v -E "std::__Cr::(__|vector|optional|unique|function)" | cut -d' ' -f3- | sort -u | cut -c1-230 | head -80
+for f in _ZN7discord15ProcessObserver15PlatformPollNowEv _ZN7discord15ProcessObserver4PollEv _ZNK7discord15ProcessObserver14TryMatchFromDBERNS_4util14RunningProcessE; do
+  echo "CALLS $f"; objdump -d -C --no-show-raw-insn --disassemble=$f $MOD | grep -E "call " | sed -E 's/.*call +[0-9a-f]+ //' | grep -v -E "operator (delete|new)|std::__Cr|__stack_chk|__throw" | uniq | cut -c1-150 | head -45
+done
 cat > /tmp/gdb.txt <<'G'
 set pagination off
 set confirm off
@@ -32,18 +34,26 @@ class T(gdb.Breakpoint):
                 names.append((f.name() or "?")[:90]); f = f.older()
             print("TRACE", " <- ".join(names))
         return False
-out = gdb.execute("info functions -n discord::.*(ProcessObserver|SteamObserver)::", to_string=True)
-seen = set()
-import re
-for m in re.finditer(r"(discord::(?:\w+::)*(?:\w*ProcessObserver|SteamObserver)::~?\w+)\(", out):
-    if m.group(1) not in seen and len(seen) < 60:
-        seen.add(m.group(1))
-        try: T(m.group(1))
-        except Exception as e: print("skip", m.group(1), e)
+seen = """discord::ProcessObserver::Poll
+discord::ProcessObserver::PlatformInit
+discord::ProcessObserver::PlatformPollNow
+discord::ProcessObserver::FindOrAdd
+discord::ProcessObserver::TryMatchFromDB
+discord::ProcessObserver::TryMatchFromDistributorDB
+discord::DiscordProcessObserver::PollWithSnapshots
+discord::SteamObserver::Poll
+discord::SteamObserver::DetectSteamGame
+discord::SteamObserver::populateGamesFromLibrary
+discord::util::GetAllProcessIds
+discord::util::GetProcessInfo
+discord::CompareRunningProcesses""".split()
+for name in seen:
+    try: T(name)
+    except Exception as e: print("skip", name, e)
 print("breakpoints", len(seen))
 end
 continue
 G
 export LD_PRELOAD=
-timeout 45 gdb -q -batch -x /tmp/gdb.txt --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json gdb 14 plain 2>&1 | grep -E "TRACE|skip|breakpoints|^\[gdb|rror" | cut -c1-420 | head -80
+timeout 45 gdb -q -batch -x /tmp/gdb.txt --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json gdb 14 plain 2>&1 | grep -E "TRACE|skip|breakpoint|Breakpoint|^\[gdb|rror|Catch" | cut -c1-420 | head -80
 exit 0
