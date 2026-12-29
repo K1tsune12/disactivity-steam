@@ -92,7 +92,7 @@ Tested with the Flatpak Discord on:
 | Device | System | Tested |
 | --- | --- | --- |
 | Steam Deck | SteamOS | Desktop Mode: games, timer, queue, tray and start at sign-in |
-| PlayStation 5 with Linux | Bazzite | Desktop (Wayland) and Game Mode: games and Steam games |
+| PlayStation 5 with Linux | Bazzite | Desktop Mode (Wayland): games and tray. Game Mode: games and Steam games |
 
 ## 🎮 How to use
 
