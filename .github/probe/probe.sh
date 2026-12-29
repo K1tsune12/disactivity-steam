@@ -1,34 +1,42 @@
 #!/bin/bash
 # Exploratory, so a failing step must not hide the next ones
 APP=com.discordapp.Discord
-MOD=$(flatpak info --user --show-location $APP)/files/discord/modules/discord_utils
-echo "== module exports, loaded by plain node"
-node -e '
-const u = require(process.argv[1]);
-for (const k of Object.keys(u).sort()) console.log(k, typeof u[k], u[k].length);
-process.exit(0)' "$MOD/discord_utils.node" 2>&1 | grep -i -E "game|steam|process|observ|candidate|error|cannot|version" | head -60
-
-echo "== start a sandbox that stays open"
-flatpak run --user --command=sh $APP -c 'sleep 900' &
-sleep 4
-flatpak ps --columns=instance,pid,child-pid,application
-CHILD=$(flatpak ps --columns=child-pid | head -1)
-echo "== can the sandbox see a host process?"
-mkdir -p /tmp/host-game && cp /usr/bin/sleep /tmp/host-game/hades.exe
-/tmp/host-game/hades.exe 800 &
-LIST='for p in /proc/[0-9]*; do echo "$(basename $p) $(readlink $p/exe) | $(tr "\0" " " < $p/cmdline)"; done'
-flatpak enter $CHILD sh -c "$LIST"; echo "enter exit: $?"
-echo "== home inside the sandbox"
-flatpak enter $CHILD sh -c 'echo HOME=$HOME; ls -la $HOME; mkdir -p $HOME/.steam/steam/steamapps && echo steam-dir-writable; mount | grep -E "home|/tmp" ; which sleep python3 node'
-echo "== fake game started inside the same sandbox"
+MOD=/app/discord/modules/discord_utils/discord_utils.node
 D=$HOME/.var/app/$APP/cache/disactivity
-mkdir -p $D && cp /usr/bin/sleep $D/hades.exe
-flatpak enter $CHILD $D/hades.exe 700 &
-sleep 2
-flatpak enter $CHILD sh -c "$LIST"
-echo "== was the fake Steam folder private?"
-ls -la $HOME/.steam 2>&1
-echo "== can the sandbox's electron run as node?"
-flatpak run --user --env=ELECTRON_RUN_AS_NODE=1 --command=/app/discord/Discord $APP -e 'console.log("electron as node", process.versions.electron, process.versions.node)' 2>&1 | head -5 &
+mkdir -p "$D/balatro" "$D/gmod"
+cp "$(which node)" "$D/node"
+cp .github/probe/detect.js "$D/"
+curl -s https://discord.com/api/v9/games/detectable -o "$D/detectable.json"
+for name in hades.exe factorio balatro/balatro.exe gmod/hl2.exe plain; do cp /usr/bin/sleep "$D/$name"; done
+grep -o '"arguments": *"[^"]*garrysmod[^"]*"' "$D/detectable.json" | head -2
+
+flatpak run --user --env=LD_PRELOAD=libXi.so.6 --command="$D/node" $APP "$D/detect.js" $MOD "$D/detectable.json" first 45 2>&1 &
 sleep 8
+CHILD=$(flatpak ps --columns=child-pid | head -1)
+in_box() { flatpak enter "$CHILD" /usr/bin/env HOME="$HOME" PATH=/usr/bin "$@"; }
+
+echo "== host control: celeste.exe outside the sandbox"
+mkdir -p /tmp/host-game && cp /usr/bin/sleep /tmp/host-game/celeste.exe && /tmp/host-game/celeste.exe 300 &
+echo "== inside: win32 name, linux name, folder rule, arguments rule"
+in_box "$D/hades.exe" 300 &
+in_box "$D/factorio" 300 &
+in_box "$D/balatro/balatro.exe" 300 &
+in_box bash -c "exec -a '$D/gmod/hl2.exe -game garrysmod' $D/gmod/hl2.exe 300" &
+echo "== inside: only SteamAppId (Marathon)"
+in_box SteamAppId=3065800 "$D/plain" 300 &
+echo "== inside: fake Steam library in the private home, made after the start (Symbiosis)"
+in_box bash -c '
+S=$HOME/.steam/steam/steamapps; G=$S/common/Symbiosis/_disactivity
+mkdir -p $G && cp '"$D"'/plain $G/DisactivitySim
+printf "\"AppState\"\n{\n\t\"appid\"\t\t\"2874540\"\n\t\"universe\"\t\t\"1\"\n\t\"name\"\t\t\"Symbiosis\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Symbiosis\"\n}\n" > $S/appmanifest_2874540.acf
+printf "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"$HOME/.steam/steam\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"2874540\"\t\t\"0\"\n\t\t}\n\t}\n}\n" > $S/libraryfolders.vdf
+exec $G/DisactivitySim 300' &
+sleep 20
+echo "== stop hades"
+pkill -f "disactivity/hades.exe"
+sleep 6
+echo "== a second detector that starts with the library already there"
+timeout 18 flatpak enter "$CHILD" /usr/bin/env HOME="$HOME" LD_PRELOAD=libXi.so.6 XDG_CONFIG_HOME="$HOME/.var/app/$APP/config" "$D/node" "$D/detect.js" $MOD "$D/detectable.json" second 10 2>&1
+echo "== real home untouched?"; ls -la "$HOME/.steam" 2>&1
+sleep 3
 exit 0
