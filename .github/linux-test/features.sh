@@ -10,10 +10,12 @@ APP="$HOME/My \$Apps \"é\"/Disactivity 100%.AppImage"
 mkdir -p "$(dirname "$APP")"
 cp "$1" "$APP"; chmod +x "$APP"
 
-# An own certificate for the update server
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" \
-    -keyout "$W/key.pem" -out "$W/cert.pem" 2>/dev/null
-sudo cp "$W/cert.pem" /usr/local/share/ca-certificates/disactivity-test.crt
+# An own certificate authority for the update server
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Disactivity test" -keyout "$W/ca-key.pem" -out "$W/ca.pem" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$W/key.pem" -out "$W/request.pem" 2>/dev/null
+openssl x509 -req -in "$W/request.pem" -CA "$W/ca.pem" -CAkey "$W/ca-key.pem" -CAcreateserial -days 2 -out "$W/cert.pem" \
+    -extfile <(printf 'subjectAltName=DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth') 2>/dev/null
+sudo cp "$W/ca.pem" /usr/local/share/ca-certificates/disactivity-test.crt
 sudo update-ca-certificates >/dev/null
 
 # A Steam library with one real game
