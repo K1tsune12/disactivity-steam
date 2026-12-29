@@ -1,27 +1,24 @@
 #!/bin/bash
 # Exploratory, so a failing step must not hide the next ones
 APP=com.discordapp.Discord
-MOD=/app/discord/modules/discord_utils/discord_utils.node
-D=$HOME/.var/app/$APP/cache/disactivity
+MOD=$(flatpak info --user --show-location $APP)/files/discord/modules/discord_utils/discord_utils.node
+W=/tmp/games; mkdir -p $W
 openbox >/dev/null 2>&1 &
-mkdir -p "$D"
-cp "$(which node)" "$D/node"
-cp .github/probe/detect.js .github/probe/window.py "$D/"
-curl -s https://discord.com/api/v9/games/detectable -o "$D/detectable.json"
-
-# Windowless: factorio, celeste.exe. With a window: hades.exe, balatro/balatro.exe, SteamAppId.
-run() { flatpak run --user --command=bash $APP -c "
-  D=$D; W=$D/$1; PY=\$(readlink -f \$(command -v python3)); mkdir -p \$W/balatro; export PYTHONHOME=/usr
-  for n in factorio celeste.exe; do cp /usr/bin/sleep \$W/\$n; \$W/\$n 300 & done
-  for n in hades.exe balatro/balatro.exe plain; do cp \$PY \$W/\$n; done
-  \$W/hades.exe \$D/window.py Hades & \$W/balatro/balatro.exe \$D/window.py Balatro &
-  SteamAppId=3065800 \$W/plain \$D/window.py Marathon &
-  sleep 2
-  LD_PRELOAD=libXi.so.6 timeout 20 \$D/node \$D/detect.js $MOD \$D/detectable.json $1 16 $1
-  echo \"[$1] exit \$?\"
-" 2>&1; }
-for mode in plain candidates client; do run $mode > /tmp/$mode.txt & done
-sleep 12; echo "client list: $(xprop -root _NET_CLIENT_LIST)"
-sleep 16
-cat /tmp/plain.txt /tmp/candidates.txt /tmp/client.txt | grep -v -E "dbus-daemon|exports:"
+curl -s https://discord.com/api/v9/games/detectable -o $W/detectable.json
+for n in factorio celeste.exe; do cp /usr/bin/sleep $W/$n; $W/$n 300 & done
+PY=$(readlink -f $(command -v python3)); cp $PY $W/hades.exe
+PYTHONHOME=/usr $W/hades.exe .github/probe/window.py Hades &
+sleep 1
+cat > /tmp/gdb.txt <<'G'
+set pagination off
+set confirm off
+set debuginfod enabled off
+handle SIGUSR1 SIGPIPE nostop noprint pass
+run
+bt 14
+info registers rip rdi rsi rax
+x/6i $rip
+G
+export LD_PRELOAD=
+timeout 50 gdb -q -batch -x /tmp/gdb.txt -ex "quit" --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.js $MOD $W/detectable.json gdb 12 plain 2>&1 | grep -v -E "New Thread|exited\]|^\[Detaching|warning: Error disabling" | tail -60
 exit 0
