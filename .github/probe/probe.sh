@@ -20,5 +20,5 @@ info registers rip rdi rsi rax
 x/6i $rip
 G
 export LD_PRELOAD=
-timeout 50 gdb -q -batch -x /tmp/gdb.txt -ex "quit" --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.js $MOD $W/detectable.json gdb 12 plain 2>&1 | grep -v -E "New Thread|exited\]|^\[Detaching|warning: Error disabling" | tail -60
+timeout 50 gdb -q -batch -x /tmp/gdb.txt -ex "quit" --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json gdb 12 plain 2>&1 | grep -v -E "New Thread|exited\]|^\[Detaching|warning: Error disabling" | tail -60
 exit 0

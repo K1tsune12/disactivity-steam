@@ -1,5 +1,5 @@
 // Feeds Discord's own detector the way the client does, without any account.
-// Usage: node detect.js <discord_utils.node> <detectable.json> <label> <seconds>
+// Usage: node detect.cjs <discord_utils.node> <detectable.json> <label> <seconds>
 const fs = require("fs")
 const [, , modulePath, listPath, label, seconds] = process.argv
 const utils = require(modulePath)
