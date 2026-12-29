@@ -741,7 +741,7 @@ dependencies = [
 
 [[package]]
 name = "disactivity-steam"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "dirs 5.0.1",
  "reqwest 0.12.28",
