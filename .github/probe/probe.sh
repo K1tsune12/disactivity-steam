@@ -9,9 +9,10 @@ for n in factorio celeste.exe; do cp /usr/bin/sleep $W/$n; $W/$n 300 & done
 PY=$(readlink -f $(command -v python3)); cp $PY $W/hades.exe
 PYTHONHOME=/usr $W/hades.exe .github/probe/window.py Hades &
 sleep 1
-for f in _ZN7discord15ProcessObserver15PlatformPollNowEv _ZN7discord15ProcessObserver4PollEv _ZNK7discord15ProcessObserver14TryMatchFromDBERNS_4util14RunningProcessE; do
-  echo "CALLS $f"; objdump -d -C --no-show-raw-insn --disassemble=$f $MOD | grep -E "call " | sed -E 's/.*call +[0-9a-f]+ //' | grep -v -E "operator (delete|new)|std::__Cr|__stack_chk|__throw" | uniq | cut -c1-150 | head -45
-done
+dis() { nm -S $MOD | awk -v f="$1" '$4==f{print $1,$2}' | while read A L; do echo "FUNC $1"; objdump -d -C --no-show-raw-insn --start-address=0x$A --stop-address=$(printf '0x%x' $((0x$A+0x$L))) $MOD | grep -E '^ ' | cut -c1-150 | head -$2; done; }
+dis _ZN7discord15ProcessObserver4PollEv 130
+dis _ZN7discord15ProcessObserver12PlatformInitEv 40
+dis _ZN7discord15ProcessObserver15PlatformPollNowEv 60
 cat > /tmp/gdb.txt <<'G'
 set pagination off
 set confirm off
