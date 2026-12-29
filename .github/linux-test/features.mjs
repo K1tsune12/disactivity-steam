@@ -191,8 +191,12 @@ try {
     await install()
     check(await waitFor(() => appPids().length === 1 && appPids()[0] !== oldPid, 40000), "the updated app opens", `${oldPid} -> ${appPids()} ${await run("return window.updateError").catch(() => "")}`)
     check(fs.statSync(appImage).ino !== inode, "the AppImage was replaced")
-    check(await waitFor(() => detected().includes(HADES) && detected().includes(SYMBIOSIS), 20000), "the games are running again after the update")
+    // Discord still lists the games of the old version for a moment, so ask the new one first
+    const resumed = () => ["Stop Hades", "Stop Symbiosis"].every((text) => trayMenu().includes(text))
+    check(await waitFor(resumed, 20000), "the updated app has the games running")
     check(!fs.existsSync(`${config}/disactivity/resume_after_update.json`), "the list of games to start again is gone")
+    await sleep(6000)
+    check(detected().includes(HADES) && detected().includes(SYMBIOSIS), "Discord detects them after the update")
 
     // Quit from the tray, then what the desktop does at sign-in
     trayClick("Quit")
