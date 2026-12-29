@@ -9,6 +9,11 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
     plugins: [react(), tailwindcss()],
 
+    // Set by the Tauri CLI. Without it (a plain `vite build`) this is the Windows interface
+    define: {
+        __LINUX__: JSON.stringify(process.env.TAURI_ENV_PLATFORM === "linux"),
+    },
+
     resolve: {
         alias: {
             "@": path.resolve(__dirname, "./src"),
