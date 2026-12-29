@@ -42,6 +42,7 @@ import {
     type QueueEndAction,
     type TimerEndAction,
 } from "@/lib/settings"
+import { IS_LINUX } from "@/lib/platform"
 import { SOUND_PRESETS, findSoundPreset, pickSoundFile, playSound, soundFileName } from "@/lib/sound"
 import {
     ACCENTS,
@@ -524,10 +525,12 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                             <ListOrdered />
                             {t("settings.tabs.queue")}
                         </TabsTrigger>
+                        {!IS_LINUX && (
                         <TabsTrigger value="windows">
                             <AppWindow />
                             {t("settings.tabs.windows")}
                         </TabsTrigger>
+                        )}
                         <TabsTrigger value="autoClose">
                             <Power />
                             {t("settings.tabs.autoClose")}
@@ -562,6 +565,7 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                 />
                                 <AccentPicker />
                             </Section>
+                            {!IS_LINUX && (
                             <Section title={t("settings.translucency.title")} description={t("settings.translucency.hint")}>
                                 <ChoiceGroup
                                     value={translucency}
@@ -572,7 +576,8 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                     }))}
                                 />
                             </Section>
-                            <UpdatesSection />
+                            )}
+                            {!IS_LINUX && <UpdatesSection />}
                             <AboutSection />
                         </TabsContent>
 

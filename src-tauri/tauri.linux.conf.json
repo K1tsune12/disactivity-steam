@@ -1,0 +1,19 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Disactivity Steam",
+        "width": 650,
+        "height": 800,
+        "decorations": false,
+        "transparent": false,
+        "resizable": true,
+        "visible": false
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["appimage"],
+    "createUpdaterArtifacts": false
+  }
+}

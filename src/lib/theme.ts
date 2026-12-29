@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { Effect, getCurrentWindow } from "@tauri-apps/api/window"
+import { IS_LINUX } from "@/lib/platform"
 
 export type Theme = "light" | "dark"
 /** off: solid background. glass: the desktop shows through, sharp (the original app look).
@@ -42,6 +43,7 @@ function applyTheme(theme: Theme) {
 }
 
 function initialTranslucency(): Translucency {
+    if (IS_LINUX) return "off"
     try {
         const saved = localStorage.getItem(TRANSLUCENCY_KEY)
         if (saved === "glass" || saved === "mica" || saved === "acrylic") return saved
@@ -60,6 +62,7 @@ function applyTranslucency(translucency: Translucency) {
     const effect = translucency === "mica" || translucency === "acrylic"
     document.documentElement.classList.toggle("translucent", effect)
     document.documentElement.classList.toggle("opaque", translucency === "off")
+    if (IS_LINUX) return
     const window = getCurrentWindow()
     const change = !effect
         ? window.clearEffects()

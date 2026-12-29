@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { formatElapsedTime, GameIcon, type Game } from "@/components/game-card"
 import { getSettings, useSettings } from "@/lib/settings"
+import { IS_LINUX } from "@/lib/platform"
 import { checkForUpdate, showUpdatePrompt, useUpdateStatus } from "@/lib/updater"
 
 interface RunningGameInfo {
@@ -80,7 +81,7 @@ export function TitleBar({ runningGames = new Map(), onStopGame, onOpenSettings 
 
     const handleClose = async () => {
         const window = getCurrentWindow()
-        if (getSettings().closeToTray) {
+        if (getSettings().closeToTray && !IS_LINUX) {
             await window.hide()
             return
         }
