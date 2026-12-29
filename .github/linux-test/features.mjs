@@ -184,7 +184,7 @@ try {
     await invoke("check_update")
     const oldPid = appPids()[0]
     await install()
-    check(await waitFor(() => appPids().length === 1 && appPids()[0] !== oldPid, 40000), "the updated app opens", `${oldPid} -> ${appPids()}`)
+    check(await waitFor(() => appPids().length === 1 && appPids()[0] !== oldPid, 40000), "the updated app opens", `${oldPid} -> ${appPids()} ${await run("return window.updateError").catch(() => "")}`)
     check(fs.statSync(appImage).ino !== inode, "the AppImage was replaced")
     check(await waitFor(() => detected().includes(HADES) && detected().includes(SYMBIOSIS), 20000), "the games are running again after the update")
     check(!fs.existsSync(`${config}/disactivity/resume_after_update.json`), "the list of games to start again is gone")
@@ -194,7 +194,8 @@ try {
     check(await waitFor(() => appPids().length === 0), "Quit in the tray closes the app")
     check(await waitFor(() => detected().length === 0), "its games end too")
     check(fs.readFileSync(library, "utf8") === original, "the real Steam library is as it was")
-    spawn("gio", ["launch", entry], { detached: true, stdio: "ignore" }).unref()
+    console.log(fs.readFileSync(entry, "utf8"))
+    spawn("gio", ["launch", entry], { detached: true, stdio: ["ignore", "inherit", "inherit"] }).unref()
     check(await waitFor(() => appPids().length === 1, 20000), "the sign-in entry opens the app", path.basename(appImage))
     await sleep(6000)
     check(!visible(), "it starts hidden in the tray")
