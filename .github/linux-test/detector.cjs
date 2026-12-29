@@ -1,9 +1,16 @@
 // Stands in for the Discord client: feeds Discord's own detection module the public
 // games list, the same way the client does, without any account. Every change is written
 // to a file as a JSON list of game IDs.
-// Usage: node detector.cjs <discord_utils.node> <detectable.json> <output.json>
+// Usage: node detector.cjs <discord_utils.node> <detectable.json> <output.json>, or loaded
+// with NODE_OPTIONS=--require and the same three in DETECTOR_ARGS (a JSON list).
 const fs = require("fs")
-const [, , modulePath, listPath, outputPath] = process.argv
+const [modulePath, listPath, outputPath] = JSON.parse(process.env.DETECTOR_ARGS || "null") ?? process.argv.slice(2)
+// The module expects Discord to have loaded this library
+try {
+    process.dlopen({ exports: {} }, "libXi.so.6", require("os").constants.dlopen.RTLD_NOW | require("os").constants.dlopen.RTLD_GLOBAL)
+} catch {
+    // Loaded, but it is not a Node module
+}
 const utils = require(modulePath)
 const ids = {}
 const entries = []

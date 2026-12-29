@@ -1,0 +1,43 @@
+#!/bin/bash
+# Usage: features.sh <AppImage> <output folder>. Needs a display and a session bus. The
+# detection module comes from the Discord Flatpak, but runs outside of it.
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+W=$HOME/work
+mkdir -p "$W/bin" "$2"
+# A path that needs every kind of quoting in the sign-in entry
+APP="$HOME/My \$Apps \"é\"/Disactivity 100%.AppImage"
+mkdir -p "$(dirname "$APP")"
+cp "$1" "$APP"; chmod +x "$APP"
+
+# An own certificate for the update server
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" \
+    -keyout "$W/key.pem" -out "$W/cert.pem" 2>/dev/null
+sudo cp "$W/cert.pem" /usr/local/share/ca-certificates/disactivity-test.crt
+sudo update-ca-certificates >/dev/null
+
+# A Steam library with one real game
+S=$HOME/.local/share/Steam
+mkdir -p "$S/steamapps/common/Half-Life" "$S/config" "$HOME/.steam"
+ln -s "$S" "$HOME/.steam/steam"
+printf '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t\t"apps"\n\t\t{\n\t\t\t"70"\t\t"1"\n\t\t}\n\t}\n}\n' "$S" > "$S/steamapps/libraryfolders.vdf"
+cp "$S/steamapps/libraryfolders.vdf" "$S/config/"
+cp "$S/steamapps/libraryfolders.vdf" "$W/"
+
+# The player only writes down what it was asked to play
+printf '#!/bin/bash\necho "$1" >> "%s/played.log"\nsleep 1\n' "$W" > "$W/bin/pw-play"
+chmod +x "$W/bin/pw-play"
+export PATH=$W/bin:$PATH
+
+python3 "$HERE/desktop.py" serve "$W/notifications.json" "$W/items.json" &
+MODULES=$(find "$HOME/.local/share/flatpak/app/com.discordapp.Discord" -type d -path "*discord/modules/discord_utils" | head -1)
+curl -sf https://discord.com/api/v9/games/detectable -o "$W/detectable.json"
+cp "$(which node)" "$W/Discord"
+# Through the environment, so it works the same when the app restarts "Discord"
+export DETECTOR_ARGS="[\"$MODULES/discord_utils.node\", \"$W/detectable.json\", \"$W/detected.json\"]"
+NODE_OPTIONS="--require $HERE/detector.cjs" "$W/Discord" </dev/null >"$2/features-detector.log" 2>&1 &
+sleep 4
+status=0
+DISCORD_NODE_OPTIONS="--require $HERE/detector.cjs" timeout 330 node "$HERE/features.mjs" "$APP" "$1.sig" "$W" "$2" || status=$?
+grep -E "^(detected|total|error)" "$2/features-detector.log" | tail -8
+exit $status

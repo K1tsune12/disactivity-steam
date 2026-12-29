@@ -10,7 +10,7 @@ mkdir -p "$DIR" "$2"
 cp "$(which node)" "$DIR/Discord"
 cp "$HERE/detector.cjs" "$DIR/"
 curl -sf https://discord.com/api/v9/games/detectable -o "$DIR/detectable.json"
-flatpak run --user --env=LD_PRELOAD=libXi.so.6 --command="$DIR/Discord" $APP "$DIR/detector.cjs" \
+flatpak run --user --command="$DIR/Discord" $APP "$DIR/detector.cjs" \
     /app/discord/modules/discord_utils/discord_utils.node "$DIR/detectable.json" "$DIR/detected.json" >"$2/detector.log" 2>&1 &
 # The real Discord has a second sandbox without the detector. flatpak lists them in random
 # order, so a few of them make sure the app does not just take the first one.

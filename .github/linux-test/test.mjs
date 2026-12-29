@@ -1,10 +1,9 @@
 // Runs the built app and checks that Discord's detection module sees its fake games.
 // Usage: node test.mjs <AppImage> <detected.json> <output folder>
-import { spawn } from "node:child_process"
 import fs from "node:fs"
+import { appPids, check, finish, openApp, waitFor } from "./lib.mjs"
 
 const [, , appImage, detectedPath, outDir] = process.argv
-const DRIVER = "http://127.0.0.1:4455"
 const HADES = "1402418342127472751"
 const GAMES = {
     [HADES]: "Hades (win32 name)",
@@ -14,59 +13,12 @@ const GAMES = {
     "1512296081889951806": "Symbiosis (Steam library)",
 }
 const MARATHON = "1451409609632911453"
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-let failures = 0
-const check = (ok, name, detail = "") => {
-    if (!ok) failures++
-    console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` | ${detail}` : ""}`)
-}
 const detected = () => JSON.parse(fs.readFileSync(detectedPath, "utf8"))
-async function waitFor(test, ms = 15000) {
-    const end = Date.now() + ms
-    while (Date.now() < end) {
-        try {
-            if (await test()) return true
-        } catch {
-            // Not ready yet
-        }
-        await sleep(250)
-    }
-    return false
-}
 
-const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", APPIMAGE_EXTRACT_AND_RUN: "1" }
-const driver = spawn("WebKitWebDriver", ["--port=4455"], { env, stdio: "inherit" })
-async function request(method, path, body) {
-    const response = await fetch(DRIVER + path, { method, body: body && JSON.stringify(body) })
-    const { value } = await response.json()
-    if (!response.ok) throw new Error(`${path}: ${JSON.stringify(value).slice(0, 400)}`)
-    return value
-}
-let session
-const run = (script, ...args) => request("POST", `/session/${session}/execute/sync`, { script, args })
-async function invoke(command, args = {}) {
-    const result = await request("POST", `/session/${session}/execute/async`, {
-        script: `const done = arguments[2]
-            window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1])
-                .then((value) => done({ value }), (error) => done({ error: String(error) }))`,
-        args: [command, args],
-    })
-    if (result.error) throw new Error(result.error)
-    return result.value
-}
-async function screenshot(name) {
-    fs.writeFileSync(`${outDir}/${name}.png`, Buffer.from(await request("GET", `/session/${session}/screenshot`), "base64"))
-}
-
+let app
 try {
-    await waitFor(() => request("GET", "/status"))
-    session = (
-        await request("POST", "/session", {
-            capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary: appImage, args: [] } } },
-        })
-    ).sessionId
-    await request("POST", `/session/${session}/timeouts`, { script: 60000 })
-    check(await waitFor(() => run("return !!document.querySelector('input') && document.body.innerText.includes('Hades') || document.querySelectorAll('button').length > 20"), 40000), "the app opens and lists games")
+    app = await openApp(appImage, outDir)
+    const { invoke, screenshot, startFromInterface } = app
     await screenshot("1-list")
     const { games } = await invoke("fetch_games", { forceRefresh: false })
     const start = (id, useSteam = false) => {
@@ -84,19 +36,7 @@ try {
     }
 
     // Hades through the interface: search, then the Start button of its card
-    const input = await request("POST", `/session/${session}/element`, { using: "css selector", value: "input" })
-    await request("POST", `/session/${session}/element/${Object.values(input)[0]}/value`, { text: "Hades" })
-    await sleep(1500)
-    await screenshot("2-search")
-    const clicked = await run(`
-        const names = [...document.querySelectorAll("*")].filter((e) => !e.children.length && e.textContent.trim() === "Hades")
-        for (const name of names) {
-            for (let card = name; card && card !== document.body; card = card.parentElement) {
-                const button = [...card.querySelectorAll("button")].find((b) => /^(Start|Run|Iniciar|Play)/i.test(b.innerText.trim()))
-                if (button) { button.click(); return button.innerText }
-            }
-        }
-        return [...document.querySelectorAll("button")].map((b) => b.innerText || b.ariaLabel).join("|")`)
+    const clicked = await startFromInterface("Hades")
     check(await waitFor(async () => (await invoke("get_running_games")).some((g) => g.id === HADES)), "Hades starts from the interface", clicked)
     await screenshot("3-running")
 
@@ -115,21 +55,14 @@ try {
     check(favorite && (await invoke("get_favorites")).includes(HADES), "favorites are saved")
 
     // A crash of the app must not leave games behind
-    const appPids = fs.readdirSync("/proc").filter((pid) => {
-        try {
-            return /^\d+$/.test(pid) && fs.readlinkSync(`/proc/${pid}/exe`).endsWith("/usr/bin/disactivity-steam")
-        } catch {
-            return false
-        }
-    })
-    check(appPids.length === 1, "the app's process is found", appPids.join(" "))
+    const pids = appPids()
+    check(pids.length === 1, "the app's process is found", pids.join(" "))
     check(detected().length === 5, "five games are running before the app is killed")
-    for (const pid of appPids) process.kill(Number(pid), "SIGKILL")
+    for (const pid of pids) process.kill(Number(pid), "SIGKILL")
     check(await waitFor(() => detected().length === 0), "every game ends when the app is killed", JSON.stringify(detected()))
 } catch (error) {
     check(false, "test run", error.stack)
 } finally {
-    driver.kill()
+    app?.close()
 }
-console.log(failures ? `${failures} failed` : "all passed")
-process.exit(failures ? 1 : 0)
+finish()
