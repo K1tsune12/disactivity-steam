@@ -74,6 +74,25 @@ pub fn tray_available() -> bool {
     has_tray()
 }
 
+/// WebKitGTK's faster renderer leaves the window blank on some drivers when it runs from an
+/// AppImage, but the other one keeps old images behind a see-through window. AMD, as in the
+/// Steam Deck, is tested with the faster one. Runs before any thread starts.
+pub fn choose_renderer() {
+    const DISABLE: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::env::var_os(DISABLE).is_some() {
+        return;
+    }
+    let drivers: Vec<PathBuf> = fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| fs::read_link(entry.path().join("device/driver")).ok())
+        .collect();
+    if drivers.is_empty() || !drivers.iter().all(|driver| driver.ends_with("amdgpu")) {
+        std::env::set_var(DISABLE, "1");
+    }
+}
+
 /// Steam's Game Mode opens the app in the size of the screen without scaling it, too small
 /// to read on a TV. The Steam Deck's own screen, 800 pixels high, keeps the normal size.
 pub fn fit_game_mode(app: &tauri::App) {
