@@ -4,6 +4,8 @@ import App from "./App";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./App.css";
 import "./i18n";
+import { followGameModeSize } from "@/linux";
+import { IS_LINUX } from "@/linux/platform";
 
 // The browser menu (Back, Reload, Print...) makes no sense in the app. Text fields keep
 // theirs for copy and paste; dev builds keep it for Inspect.
@@ -14,6 +16,10 @@ if (import.meta.env.PROD) {
       event.preventDefault();
     }
   });
+}
+
+if (IS_LINUX) {
+  followGameModeSize();
 }
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

@@ -87,6 +87,13 @@ It is the same app as on Windows, with these differences:
 - The tray, closing to it and starting with the system depend on the desktop. Steam's Game Mode has none of them
 - Vesktop and the browser version do not detect games the way Discord does, so they are not supported
 
+Tested with the Flatpak Discord on:
+
+| Device | System | Tested |
+| --- | --- | --- |
+| Steam Deck | SteamOS | Desktop Mode: games, timer, queue, tray and start at sign-in |
+| PlayStation 5 with Linux | Bazzite | Desktop Mode (Wayland): games and tray. Game Mode: games and Steam games |
+
 ## 🎮 How to use
 
 1. Open Disactivity Steam

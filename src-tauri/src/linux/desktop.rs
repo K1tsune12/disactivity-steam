@@ -74,6 +74,38 @@ pub fn tray_available() -> bool {
     has_tray()
 }
 
+/// WebKitGTK's faster renderer leaves the window blank on some drivers when it runs from an
+/// AppImage, but the other one keeps old images behind a see-through window. AMD, as in the
+/// Steam Deck, is tested with the faster one. Runs before any thread starts.
+pub fn choose_renderer() {
+    const DISABLE: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::env::var_os(DISABLE).is_some() {
+        return;
+    }
+    let drivers: Vec<PathBuf> = fs::read_dir("/sys/class/drm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| fs::read_link(entry.path().join("device/driver")).ok())
+        .collect();
+    if drivers.is_empty() || !drivers.iter().all(|driver| driver.ends_with("amdgpu")) {
+        std::env::set_var(DISABLE, "1");
+    }
+}
+
+/// How much larger the interface has to be. Steam's Game Mode opens the app in the size of
+/// the screen without scaling it, too small to read on a TV. The Steam Deck's own screen,
+/// 800 pixels high, keeps the normal size.
+#[tauri::command]
+pub fn game_mode_scale(window: tauri::WebviewWindow) -> f64 {
+    if std::env::var("XDG_CURRENT_DESKTOP").map_or(true, |desktop| desktop != "gamescope") {
+        return 1.0;
+    }
+    window.inner_size().map_or(1.0, |size| {
+        (f64::from(size.height) / 800.0).min(f64::from(size.width) / 650.0).clamp(1.0, 3.0)
+    })
+}
+
 /// Started hidden at sign-in, but no tray showed up: show the window instead
 pub fn show_without_tray(app: &tauri::App) {
     if !launched_by_autostart() {
