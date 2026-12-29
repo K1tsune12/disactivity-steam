@@ -1,0 +1,138 @@
+# The Linux half of build.yml: builds the AppImage and checks it against Discord's own
+# detection module. It can also run alone, by hand. It never publishes anything.
+name: Linux
+
+on:
+  workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The oldest supported Ubuntu, so the AppImage runs on older systems too
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            src-tauri
+            src-tauri/slave
+      - name: Install system libraries
+        timeout-minutes: 6
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev patchelf file >/dev/null
+      - run: npm ci
+      # The fake game process is embedded in the app, so it has to exist first
+      - name: Build slave
+        working-directory: src-tauri/slave
+        run: cargo build --release
+      # Signed like the Windows files: the updater only installs what this key signed
+      - name: Build AppImage
+        run: npx tauri build --bundles appimage
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - name: Collect files
+        run: |
+          mkdir out
+          name="Disactivity.Steam_$(node -p "require('./package.json').version")_x86_64.AppImage"
+          cp src-tauri/target/release/bundle/appimage/*.AppImage "out/$name"
+          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "out/$name.sig"
+          ls -la out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-linux
+          path: out/*
+
+  detection:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: part-linux
+          path: app
+      - name: Install Discord (Flatpak) and the test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak xvfb dbus-x11 openbox webkit2gtk-driver libegl1 libgl1-mesa-dri patchelf >/dev/null
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive flathub com.discordapp.Discord | tail -1
+      - name: Test
+        run: |
+          chmod +x app/*.AppImage
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & bash .github/linux-test/run.sh "$PWD"/app/*.AppImage "$PWD/results"'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-results
+          path: results/*
+
+  # Tray, notifications, sounds, sign-in start, updates and a Discord without Flatpak
+  features:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: part-linux
+          path: app
+      - name: Install Discord (Flatpak) and the test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak xvfb dbus-x11 openbox webkit2gtk-driver libegl1 libgl1-mesa-dri libfuse2 libxi6 libxtst6 \
+            python3-dbus python3-gi sox libsox-fmt-all xdotool patchelf desktop-file-utils libglib2.0-bin squashfs-tools >/dev/null
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install -y --noninteractive flathub com.discordapp.Discord | tail -1
+      - name: Test
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" bash -c 'openbox & bash .github/linux-test/features.sh "$(ls "$PWD"/app/*.AppImage)" "$PWD/results"'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-features-results
+          path: results/*
+
+  steamos-like:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: part-linux
+          path: app
+      - run: docker run --rm --security-opt seccomp=unconfined -v "$PWD:/work" -w /work archlinux:latest bash -c 'bash .github/linux-test/steamos.sh app/*.AppImage results'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: steamos-like-results
+          path: results/*

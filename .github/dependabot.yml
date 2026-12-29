@@ -1,0 +1,38 @@
+# Dependabot reads this file from the default branch only.
+# Small updates come together in one pull request per ecosystem, major ones on their own.
+# The cooldown skips versions published in the last days, when a hijacked package is most
+# likely to still be online. It does not delay security updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directories: [/src-tauri, /src-tauri/slave]
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      cargo-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

@@ -7,6 +7,8 @@ import esES from './locales/es-ES.json';
 import ptBR from './locales/pt-BR.json';
 import zhCN from './locales/zh-CN.json';
 import zhTW from './locales/zh-TW.json';
+import { IS_LINUX } from '@/linux/platform';
+import { LINUX_TEXTS } from '@/linux/texts';
 
 const resources = {
   'en-US': { translation: enUS },
@@ -52,5 +54,13 @@ i18n
       convertDetectedLanguage: resolveChinese,
     },
   }).catch(console.error);
+
+if (IS_LINUX) {
+  for (const [language, texts] of Object.entries(LINUX_TEXTS)) {
+    for (const name of [language, language.split('-')[0]]) {
+      if (name in resources) i18n.addResourceBundle(name, 'translation', texts, true, true);
+    }
+  }
+}
 
 export default i18n;

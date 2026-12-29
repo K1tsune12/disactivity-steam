@@ -1,10 +1,10 @@
-# Builds the Windows app on GitHub's servers.
-# - Push to dev (or run it by hand): build and keep the files as a downloadable artifact
-#   for testing, nothing is published. master is not built on push: its releases are
+# Builds the Windows and the Linux app on GitHub's servers, from the same code.
+# - Push to dev (or run it by hand): build and keep the files as one downloadable
+#   artifact for testing, nothing is published. master is not built on push: its releases are
 #   built from the tag, and a second build of the same commit would only be cancelled.
 # - Push a tag like v1.1.0: build and publish a GitHub release with the installer, the
-#   portable exe and latest.json, which the installed and the portable app read to
-#   update themselves.
+#   portable exe, the AppImage and latest.json, which the installed and the portable app
+#   read to update themselves. Both systems have to build and pass first.
 name: Build
 
 on:
@@ -14,11 +14,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  linux:
+    uses: ./.github/workflows/linux.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.collect.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +100,42 @@ jobs:
             } | ConvertTo-Json -Depth 4 | Set-Content out/latest.json -Encoding utf8NoBOM
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: part-windows
+          path: out/*
+
+  files:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # For the release notes
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: part-*
+          path: out
+          merge-multiple: true
+
+      # The Windows job made latest.json, this adds the AppImage to it. Only latest.json is
+      # published, not the .sig file.
+      - name: Add Linux to the update file
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: out
+        run: |
+          app=$(ls *.AppImage)
+          jq --arg signature "$(cat "$app.sig")" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$app" \
+            '.platforms["linux-x86_64"] = { signature: $signature, url: $url }' latest.json > new.json
+          mv new.json latest.json
+          rm "$app.sig"
+
+      - run: ls -la out
+
+      - uses: actions/upload-artifact@v7
         with:
           name: disactivity-steam-${{ github.sha }}
           path: out/*
@@ -101,6 +144,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Disactivity Steam ${{ steps.collect.outputs.version }}
+          name: Disactivity Steam ${{ needs.windows.outputs.version }}
           files: out/*
           body_path: RELEASE_NOTES.md

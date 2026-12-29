@@ -24,6 +24,8 @@ import { useQueueRunner } from "@/hooks/use-queue-runner"
 import { getActiveList, getQueue, toggleQueued, useQueue } from "@/lib/queue"
 import { Separator } from "@/components/ui/separator"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { linuxErrorText, waitForDiscord } from "@/linux"
+import { IS_LINUX } from "@/linux/platform"
 import {
     Pagination,
     PaginationContent,
@@ -506,7 +508,7 @@ export default function GameLauncher() {
             return response.started_at
         } catch (error) {
             toast.error(t("toast.failedToStartGame.title"), {
-                description: `${error}`,
+                description: IS_LINUX ? linuxErrorText(error, t) : `${error}`,
             })
             return null
         } finally {
@@ -768,7 +770,9 @@ export default function GameLauncher() {
                 // which Windows shows (and does nothing if the user already opened it)
                 invoke("keep_hidden_after_login").catch(console.error)
                 const current = getSettings()
-                if (current.queueEnabled && current.startQueueAtLogin) setStartQueueOnLogin(true)
+                if (!current.queueEnabled || !current.startQueueAtLogin) return
+                if (IS_LINUX) waitForDiscord().then(() => setStartQueueOnLogin(true))
+                else setStartQueueOnLogin(true)
             })
             .catch(console.error)
     }, [])

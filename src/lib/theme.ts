@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { Effect, getCurrentWindow } from "@tauri-apps/api/window"
+import { IS_LINUX } from "@/linux/platform"
 
 export type Theme = "light" | "dark"
 /** off: solid background. glass: the desktop shows through, sharp (the original app look).
@@ -51,7 +52,8 @@ function initialTranslucency(): Translucency {
     } catch {
         // Storage unavailable: original look
     }
-    return "glass"
+    // Not every Linux desktop can show what is behind a window
+    return IS_LINUX ? "off" : "glass"
 }
 
 /** The window is already transparent; the effect blurs what is behind it and the
@@ -60,6 +62,8 @@ function applyTranslucency(translucency: Translucency) {
     const effect = translucency === "mica" || translucency === "acrylic"
     document.documentElement.classList.toggle("translucent", effect)
     document.documentElement.classList.toggle("opaque", translucency === "off")
+    // Mica and Acrylic are effects of Windows
+    if (IS_LINUX) return
     const window = getCurrentWindow()
     const change = !effect
         ? window.clearEffects()

@@ -1,6 +1,10 @@
+#[cfg(target_os = "linux")]
+mod linux;
+
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -8,7 +12,9 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tauri::Manager;
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::Update;
+#[cfg(windows)]
+use tauri_plugin_updater::UpdaterExt;
 
 const DISCORD_GAMES_API_URL: &str = "https://discord.com/api/v9/games/detectable";
 const DISCORD_NON_GAMES_API_URL: &str = "https://discord.com/api/v9/applications/non-games/detectable";
@@ -22,13 +28,17 @@ const FAVORITES_FILE_NAME: &str = "disactivity_favorites.json";
 const CACHE_EXPIRY_MILLIS: i64 = 2 * 24 * 60 * 60 * 1000;
 
 // Embedded slave executable bytes (built in release mode)
+#[cfg(windows)]
 const SLAVE_EXE: &[u8] = include_bytes!("../slave/target/release/slave.exe");
+#[cfg(not(windows))]
+const SLAVE_EXE: &[u8] = include_bytes!("../slave/target/release/slave");
 
 // Steam library mode: folder created inside the game's install dir, the slave's name
 // there, and the file that remembers what was created (see start_steam_game)
 const STEAM_SIM_DIR_NAME: &str = "_disactivity";
 const STEAM_SIM_EXE_NAME: &str = "DisactivitySim.exe";
 const STEAM_SESSIONS_FILE_NAME: &str = "disactivity_steam_sessions.json";
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 // Read by the slave: keep its window out of the taskbar and Alt+Tab
 const SLAVE_HIDE_WINDOW_ENV: &str = "DISACTIVITY_HIDE_WINDOW";
@@ -41,6 +51,7 @@ const STEAM_REPAIR_INTERVAL_SECS: u64 = 60;
 /// (see adopt_stale_games)
 enum GameProcess {
     Spawned(Child),
+    #[cfg(windows)]
     Adopted(AdoptedProcess),
 }
 
@@ -48,10 +59,14 @@ impl GameProcess {
     /// Kill the process and wait for it to end
     fn kill(&mut self) {
         match self {
+            #[cfg(target_os = "linux")]
+            GameProcess::Spawned(child) => linux::stop(child),
+            #[cfg(not(target_os = "linux"))]
             GameProcess::Spawned(child) => {
                 let _ = child.kill();
                 let _ = child.wait();
             }
+            #[cfg(windows)]
             GameProcess::Adopted(process) => process.kill(),
         }
     }
@@ -60,15 +75,18 @@ impl GameProcess {
     fn has_exited(&mut self) -> bool {
         match self {
             GameProcess::Spawned(child) => !matches!(child.try_wait(), Ok(None)),
+            #[cfg(windows)]
             GameProcess::Adopted(process) => process.has_exited(),
         }
     }
 }
 
+#[cfg(windows)]
 /// Handle of a process this session did not start. Kept as a number so the app state
 /// stays Send; closed when dropped.
 struct AdoptedProcess(usize);
 
+#[cfg(windows)]
 impl AdoptedProcess {
     fn open(pid: u32) -> Option<Self> {
         use windows_sys::Win32::System::Threading::{
@@ -106,6 +124,7 @@ impl AdoptedProcess {
     }
 }
 
+#[cfg(windows)]
 impl Drop for AdoptedProcess {
     fn drop(&mut self) {
         unsafe {
@@ -121,6 +140,7 @@ fn now_millis() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
+#[cfg(windows)]
 /// When a process was created, as a FILETIME value
 fn process_creation_time(process: windows_sys::Win32::Foundation::HANDLE) -> Option<u64> {
     use windows_sys::Win32::Foundation::FILETIME;
@@ -515,7 +535,11 @@ fn split_arguments(line: &str) -> Vec<String> {
 /// Create the directory structure and place the slave executable
 fn setup_game_executable(game_id: &str, exe_path: &str) -> Result<(PathBuf, PathBuf), String> {
     // Get system temp directory
+    #[cfg(not(target_os = "linux"))]
     let temp_base = std::env::temp_dir().join("disactivity").join(game_id);
+    // A sandboxed Discord has its own, see linux.rs
+    #[cfg(target_os = "linux")]
+    let temp_base = linux::games_dir()?.join(game_id);
 
     // Parse the executable path and create directory structure
     // exe_path might be something like "path/to/game.exe" or just "game.exe"
@@ -542,6 +566,8 @@ fn setup_game_executable(game_id: &str, exe_path: &str) -> Result<(PathBuf, Path
     // Write the slave executable
     fs::write(&final_exe_path, SLAVE_EXE)
         .map_err(|e| format!("Failed to write executable: {}", e))?;
+    #[cfg(target_os = "linux")]
+    linux::make_executable(&final_exe_path).map_err(|e| format!("Failed to write executable: {}", e))?;
 
     Ok((temp_base, final_exe_path))
 }
@@ -608,9 +634,9 @@ fn steam_root() -> Option<PathBuf> {
         .find(|path| path.join("steamapps").is_dir())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn steam_root() -> Option<PathBuf> {
-    None
+    linux::steam_root()
 }
 
 /// Split a `"key"<tab><tab>"value"` VDF line into (key, value)
@@ -754,6 +780,7 @@ fn undo_steam_install(install: &SteamInstall) {
     }
 }
 
+#[cfg(windows)]
 /// Normalized form of a Windows path for comparisons: the long form of an existing path
 /// (%TEMP% can be a short 8.3 path, C:\Users\NAME~1\..., in one process and the long one
 /// in another), backslashes, lower case
@@ -762,6 +789,7 @@ fn path_key(path: &Path) -> String {
     path.to_string_lossy().trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase()
 }
 
+#[cfg(windows)]
 /// Kill processes by ID, for leftovers that can't be taken over
 fn kill_pids(pids: &[u32]) {
     if pids.is_empty() {
@@ -777,6 +805,7 @@ fn kill_pids(pids: &[u32]) {
     std::thread::sleep(std::time::Duration::from_millis(500));
 }
 
+#[cfg(windows)]
 /// Take over the games a session that did not exit cleanly left running (the app was
 /// killed, crashed or replaced while games ran): they keep running and show up as
 /// running in the window, with their real start time. What no game runs from anymore
@@ -1021,6 +1050,9 @@ fn release_steam_install(state: &AppState, game_id: &str, unmark: impl FnOnce(&m
 }
 
 fn slave_command(exe_path: &Path, hide_window: bool) -> Command {
+    #[cfg(target_os = "linux")]
+    let mut command = linux::slave_command(exe_path);
+    #[cfg(not(target_os = "linux"))]
     let mut command = Command::new(exe_path);
     if hide_window {
         command.env(SLAVE_HIDE_WINDOW_ENV, "1");
@@ -1049,10 +1081,14 @@ fn repair_steam_installs(state: &AppState) {
 }
 
 // PowerShell scripts for Windows notifications (see each file for details)
+#[cfg(windows)]
 const NOTIFY_SCRIPT: &str = include_str!("../scripts/notify.ps1");
+#[cfg(windows)]
 const NOTIFICATION_SECONDS: u32 = 7;
+#[cfg(windows)]
 const NOTIFICATION_SHORTCUT_SCRIPT: &str = include_str!("../scripts/notification-shortcut.ps1");
 
+#[cfg(windows)]
 /// PowerShell command for one of the bundled scripts, written to the config dir and run
 /// without a console window
 fn powershell_command(name: &str, script: &str) -> Result<Command, String> {
@@ -1076,6 +1112,7 @@ fn powershell_command(name: &str, script: &str) -> Result<Command, String> {
     Ok(command)
 }
 
+#[cfg(windows)]
 /// Windows only names notifications after a Start menu shortcut tagged with the app ID.
 /// The installer creates it; for the portable exe it is created here, in the background.
 fn ensure_notification_shortcut(app: &tauri::App) {
@@ -1101,6 +1138,7 @@ fn ensure_notification_shortcut(app: &tauri::App) {
     });
 }
 
+#[cfg(windows)]
 /// Windows notification shown for NOTIFICATION_SECONDS, without the default sound (the app
 /// plays the sound picked in Settings)
 #[tauri::command(async)]
@@ -1254,13 +1292,16 @@ fn update_tray_menu(app: tauri::AppHandle, data: TrayMenuData) -> Result<(), Str
 // Start with Windows: a value in the current user's Run key. Launched from it, the app
 // gets AUTOSTART_ARG and starts hidden in the tray.
 const AUTOSTART_ARG: &str = "--autostart";
+#[cfg(windows)]
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
 const RUN_VALUE: &str = "Disactivity Steam";
 
 fn launched_by_autostart() -> bool {
     std::env::args().any(|arg| arg == AUTOSTART_ARG)
 }
 
+#[cfg(windows)]
 fn read_autostart_command() -> Option<String> {
     winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .open_subkey(RUN_KEY)
@@ -1268,11 +1309,13 @@ fn read_autostart_command() -> Option<String> {
         .ok()
 }
 
+#[cfg(windows)]
 fn autostart_command() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     Ok(format!("\"{}\" {}", exe.display(), AUTOSTART_ARG))
 }
 
+#[cfg(windows)]
 /// The exe an entry written by set_autostart ("<exe>" --autostart) starts
 fn autostart_target(command: &str) -> Option<PathBuf> {
     command
@@ -1281,6 +1324,7 @@ fn autostart_target(command: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+#[cfg(windows)]
 /// The Run entry starts this exe (not another copy of the app, installed or portable)
 fn autostart_is_this_exe() -> bool {
     match (read_autostart_command().as_deref().and_then(autostart_target), std::env::current_exe()) {
@@ -1289,11 +1333,13 @@ fn autostart_is_this_exe() -> bool {
     }
 }
 
+#[cfg(windows)]
 #[tauri::command]
 fn get_autostart() -> bool {
     autostart_is_this_exe()
 }
 
+#[cfg(windows)]
 /// Turning it on points the entry to this exe. Turning it off removes the entry only when
 /// it is this exe's, so another copy of the app keeps its own.
 #[tauri::command]
@@ -1313,6 +1359,7 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
     }
 }
 
+#[cfg(windows)]
 /// When this same exe was moved (the portable one), the Run entry points to a path that no
 /// longer exists: point it here. Only entries written by set_autostart ("<exe>" --autostart)
 /// with this exe's file name are touched, so another copy of the app, or a drive that is
@@ -1369,6 +1416,11 @@ fn start_steam_game(
     steam_app_ids: &[String],
     hide_window: bool,
 ) -> Result<(RunningGame, bool), String> {
+    #[cfg(target_os = "linux")]
+    if let Some(game) = linux::start_private_steam_game(game_id, game_name, steam_app_ids)? {
+        return Ok((game, false));
+    }
+
     let (game_dir, needs_discord_restart) =
         ensure_steam_install(state, game_id, game_name, steam_app_ids, |i| i.running = true)?;
 
@@ -1376,6 +1428,11 @@ fn start_steam_game(
     let exe_path = sim_dir.join(STEAM_SIM_EXE_NAME);
     let process = fs::create_dir_all(&sim_dir)
         .and_then(|_| fs::write(&exe_path, SLAVE_EXE))
+        .and_then(|_| {
+            #[cfg(target_os = "linux")]
+            linux::make_executable(&exe_path)?;
+            Ok(())
+        })
         .map_err(|e| format!("Failed to write executable: {}", e))
         .and_then(|_| {
             slave_command(&exe_path, hide_window)
@@ -1426,6 +1483,12 @@ fn register_steam_favorites(
     games: Vec<SteamFavorite>,
     state: tauri::State<'_, AppState>,
 ) -> Result<bool, String> {
+    // The library inside Discord's sandbox needs no preparation
+    #[cfg(target_os = "linux")]
+    if !linux::uses_real_library() {
+        return Ok(false);
+    }
+
     let mut needs_discord_restart = false;
     let mut errors = Vec::new();
     for game in &games {
@@ -1448,6 +1511,7 @@ fn unregister_steam_favorite(game_id: String, state: tauri::State<'_, AppState>)
     release_steam_install(&state, &game_id, |i| i.favorite = false);
 }
 
+#[cfg(windows)]
 /// Play a timer sound: a file name from C:\Windows\Media or the full path of a .wav
 #[tauri::command]
 fn play_sound(sound: String) -> Result<(), String> {
@@ -1495,11 +1559,7 @@ fn play_wav(path: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
-fn play_wav(_path: &Path) -> Result<(), String> {
-    Err("Sounds are only supported on Windows".to_string())
-}
-
+#[cfg(windows)]
 /// Restart the Discord desktop client so it rereads the Steam library list
 #[tauri::command(async)]
 fn restart_discord() -> Result<(), String> {
@@ -1538,6 +1598,16 @@ fn start_game(
     state: tauri::State<'_, AppState>,
 ) -> Result<StartGameResponse, String> {
     let _busy = BusyGame::mark(&state, &game_id)?;
+    #[cfg(target_os = "linux")]
+    linux::update::remember_start(linux::update::StartedGame {
+        game_id: game_id.clone(),
+        game_name: game_name.clone(),
+        executables: executables.clone(),
+        selected_executable: selected_executable.clone(),
+        arguments: arguments.clone(),
+        steam_app_ids: steam_app_ids.clone(),
+        use_steam,
+    });
 
     // Check if game is already running
     {
@@ -1579,14 +1649,30 @@ fn start_game(
     let (temp_dir, final_exe_path) = setup_game_executable(&game_id, &exe_path)?;
 
     // Start the process
+    // On Linux Discord compares its rule with the raw command line, where a null byte and
+    // not a space separates the arguments: only a single argument can match "-game x"
+    let arguments = if cfg!(target_os = "linux") {
+        Some(arguments.trim().to_string()).filter(|line| !line.is_empty()).into_iter().collect()
+    } else {
+        split_arguments(&arguments)
+    };
     let process = slave_command(&final_exe_path, hide_window)
-        .args(split_arguments(&arguments))
+        .args(arguments)
         .spawn()
         .map_err(|e| {
             // Cleanup on failure
             let _ = cleanup_game(&temp_dir);
             format!("Failed to start process: {}", e)
         })?;
+    #[cfg(target_os = "linux")]
+    let process = {
+        let mut process = process;
+        if let Err(e) = linux::confirm_started(&mut process) {
+            let _ = cleanup_game(&temp_dir);
+            return Err(e);
+        }
+        process
+    };
 
     // Store the running game
     let started_at = add_running_game(
@@ -1705,6 +1791,7 @@ fn toggle_favorite(game_id: String) -> Result<bool, String> {
 /// takes them over when it opens (see adopt_stale_games)
 static LEAVING_GAMES_FOR_UPDATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[cfg(windows)]
 fn leave_games_for_update(leave: bool) {
     LEAVING_GAMES_FOR_UPDATE.store(leave, std::sync::atomic::Ordering::SeqCst);
 }
@@ -1732,24 +1819,34 @@ fn cleanup_all_games(state: &AppState) {
     }
 
     // Also cleanup the base disactivity temp directory if it exists
-    let temp_base = std::env::temp_dir().join("disactivity");
-    if temp_base.exists() {
-        let _ = fs::remove_dir_all(&temp_base);
+    #[cfg(not(target_os = "linux"))]
+    let temp_bases = [std::env::temp_dir().join("disactivity")];
+    #[cfg(target_os = "linux")]
+    let temp_bases = linux::all_games_dirs();
+    for temp_base in temp_bases {
+        if temp_base.exists() {
+            let _ = fs::remove_dir_all(&temp_base);
+        }
     }
 }
 
 // Updates. The installer and the portable exe have separate entries in latest.json: the
 // installer uses the default "windows-x86_64", the portable exe the one below.
+#[cfg(windows)]
 const PORTABLE_UPDATE_TARGET: &str = "windows-x86_64-portable";
+#[cfg(windows)]
 /// Given to the new exe after a portable update, see finish_portable_update
 const UPDATED_ARG: &str = "--updated";
+#[cfg(windows)]
 /// Replaces the update address (https only), to try an update before releasing it.
 /// Downloads are still checked against the public key built into the app.
 const UPDATE_ENDPOINT_ENV: &str = "DISACTIVITY_UPDATE_ENDPOINT";
 
+#[cfg(windows)]
 /// Registry key where the installer saves the install folder (publisher\product name)
 const INSTALL_DIR_KEY: &str = r"Software\K1tsune12\Disactivity Steam";
 
+#[cfg(windows)]
 fn same_path(a: &Path, b: &Path) -> bool {
     match (fs::canonicalize(a), fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
@@ -1757,6 +1854,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
+#[cfg(windows)]
 /// Installed means running from the folder the installer saved (per user or per machine)
 /// with its uninstall.exe. Anything else is a portable copy, which updates by replacing its
 /// own exe, even in a folder that holds another program's uninstall.exe.
@@ -1775,12 +1873,14 @@ fn is_portable() -> bool {
     !installed_here
 }
 
+#[cfg(windows)]
 fn exe_with_suffix(exe: &Path, suffix: &str) -> PathBuf {
     let mut name = exe.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);
     exe.with_file_name(name)
 }
 
+#[cfg(windows)]
 /// Puts a downloaded exe in place of the running one. Windows can rename a running exe
 /// but not overwrite it, so the current one becomes <name>.old (deleted by the next
 /// launch, see finish_portable_update). On any error the original is put back.
@@ -1801,6 +1901,7 @@ fn replace_exe(exe: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 /// Waits for the process that started this one to exit, at most `timeout_ms`. Returns at
 /// once if it already exited, including when Windows gave its ID to a newer process.
 fn wait_for_parent_exit(pid: u32, timeout_ms: u32) {
@@ -1828,6 +1929,7 @@ fn wait_for_parent_exit(pid: u32, timeout_ms: u32) {
     }
 }
 
+#[cfg(windows)]
 /// Deletes the exe left by a portable update. When started by the update (UPDATED_ARG
 /// followed by the old process ID), first waits for the old process to exit: otherwise
 /// the single instance check would hand this launch to the closing app, and nothing
@@ -1870,6 +1972,7 @@ struct UpdateInfo {
     portable: bool,
 }
 
+#[cfg(windows)]
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<UpdateInfo>, String> {
     let portable = is_portable();
@@ -1900,6 +2003,7 @@ async fn check_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) 
     Ok(info)
 }
 
+#[cfg(windows)]
 /// Downloads the update found by check_update (its signature is checked by the updater),
 /// installs it and restarts. Progress goes to `on_progress` in percent.
 #[tauri::command]
@@ -1948,7 +2052,14 @@ async fn install_update(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
     finish_portable_update();
+    // WebKitGTK's faster renderer leaves the window blank on some drivers when it runs
+    // from an AppImage
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
 
     tauri::Builder::default()
         // Must be the first plugin: a second launch only focuses the running app,
@@ -1978,10 +2089,15 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = if launched_by_autostart() { window.hide() } else { window.show() };
             }
-            adopt_stale_games(app.state::<AppState>().inner());
-            ensure_notification_shortcut(app);
-            create_tray(app)?;
-            repair_autostart_path();
+            #[cfg(windows)]
+            {
+                adopt_stale_games(app.state::<AppState>().inner());
+                ensure_notification_shortcut(app);
+                create_tray(app)?;
+                repair_autostart_path();
+            }
+            #[cfg(target_os = "linux")]
+            linux::setup(app);
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
@@ -1997,19 +2113,44 @@ pub fn run() {
             get_running_games,
             get_favorites,
             toggle_favorite,
+            #[cfg(windows)]
             restart_discord,
             register_steam_favorites,
             unregister_steam_favorite,
+            #[cfg(windows)]
             play_sound,
             read_sound_file,
+            #[cfg(windows)]
             show_notification,
+            #[cfg(windows)]
             check_update,
+            #[cfg(windows)]
             install_update,
             update_tray_menu,
+            #[cfg(windows)]
             get_autostart,
+            #[cfg(windows)]
             set_autostart,
             launched_at_login,
-            keep_hidden_after_login
+            keep_hidden_after_login,
+            #[cfg(target_os = "linux")]
+            linux::desktop::restart_discord,
+            #[cfg(target_os = "linux")]
+            linux::desktop::play_sound,
+            #[cfg(target_os = "linux")]
+            linux::desktop::show_notification,
+            #[cfg(target_os = "linux")]
+            linux::desktop::get_autostart,
+            #[cfg(target_os = "linux")]
+            linux::desktop::set_autostart,
+            #[cfg(target_os = "linux")]
+            linux::desktop::tray_available,
+            #[cfg(target_os = "linux")]
+            linux::desktop::wait_for_discord,
+            #[cfg(target_os = "linux")]
+            linux::update::check_update,
+            #[cfg(target_os = "linux")]
+            linux::update::install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
