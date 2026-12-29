@@ -9,11 +9,13 @@ export const check = (ok, name, detail = "") => {
     if (!ok) failures++
     console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` | ${detail}` : ""}`)
 }
+
 /** Prints the result and ends the test */
 export function finish() {
     console.log(failures ? `${failures} failed` : "all passed")
     process.exit(failures ? 1 : 0)
 }
+
 export async function waitFor(test, ms = 15000) {
     const end = Date.now() + ms
     while (Date.now() < end) {
@@ -26,7 +28,6 @@ export async function waitFor(test, ms = 15000) {
     }
     return false
 }
-
 
 /** Process IDs of the app, which runs from the AppImage's folder */
 export function appPids() {
@@ -43,7 +44,7 @@ export async function openApp(appImage, outDir, extraEnv = {}) {
     const env = { ...process.env, ...extraEnv, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" }
     const driver = spawn("WebKitWebDriver", ["--port=4455"], { env, stdio: "inherit" })
     async function request(method, path, body) {
-        const response = await fetch(DRIVER + path, { method, body: body && JSON.stringify(body) })
+        const response = await fetch(DRIVER + path, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(65000) })
         const { value } = await response.json()
         if (!response.ok) throw new Error(`${path}: ${JSON.stringify(value).slice(0, 400)}`)
         return value

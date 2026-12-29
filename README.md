@@ -45,12 +45,13 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 🔎 **Search and filter**: search by name, Discord ID, Steam ID or a pasted Steam link, or show only the games that run through the Steam library
 - 🧹 **Clean taskbar**: optionally hide the fake game windows from the taskbar and Alt+Tab
 - 📌 **System tray**: stop running games, start favorites and control the queue from the tray icon, with an option to close to the tray instead of quitting
-- 🚀 **Start with Windows**: start hidden in the tray at sign-in, and optionally start the queue
-- 🔄 **Updates**: the installer and the portable exe both update themselves from this repository's releases, after asking you. Running games keep running through an update
+- 🚀 **Start with the system**: start hidden in the tray at sign-in, and optionally start the queue
+- 🔄 **Updates**: the installer, the portable exe and the AppImage all update themselves from this repository's releases, after asking you. Running games keep running through an update
 - 🎨 **Appearance**: light or dark theme, a main color of your choice and transparency effects
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
 - 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
 - 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app. If the app crashes or is killed, the next launch takes over the fake games that are still running, timers included, and removes the rest
+- 🐧 **Windows and Linux**: the same app on both, Steam Deck included
 - 🌐 **Languages**: Portuguese (Brazil), English, Spanish, Traditional Chinese and Simplified Chinese, chosen in Settings or taken from the system
 
 ## 📸 Screenshots
@@ -65,7 +66,26 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 
 ## 📥 Download
 
-Get the latest version from the [Releases](https://github.com/K1tsune12/disactivity-steam/releases/latest) page. There is an installer and a portable `.exe` that runs without installing. Both receive automatic updates.
+Get the latest version from the [Releases](https://github.com/K1tsune12/disactivity-steam/releases/latest) page.
+
+- **Windows**: an installer, and a portable `.exe` that runs without installing
+- **Linux and Steam Deck**: an `.AppImage` that runs without installing, see [Linux and Steam Deck](#-linux-and-steam-deck)
+
+All of them update themselves, after asking you.
+
+## 🐧 Linux and Steam Deck
+
+1. Download the `.AppImage` file, allow it to run (Properties > Permissions > Executable) and open it. On the Steam Deck, do it in Desktop Mode
+2. **Open Discord first**, then start a game. The Discord desktop app is needed, as a Flatpak (like the one in the Steam Deck's Discover store) or installed another way
+
+It is the same app as on Windows, with these differences:
+
+- The fake games have no window, Discord does not need one on Linux
+- With the Flatpak Discord, the games run inside Discord's own sandbox. Your real Steam library is not touched and Steam games need no Discord restart, but closing Discord also ends the games
+- The games end when the app closes or crashes. After an update they start again, with the time they already had
+- Transparency has Off and Glass, because Mica and Acrylic are effects of Windows
+- The tray, closing to it and starting with the system depend on the desktop. Steam's Game Mode has none of them
+- Vesktop and the browser version do not detect games the way Discord does, so they are not supported
 
 ## 🎮 How to use
 

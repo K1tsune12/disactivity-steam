@@ -33,6 +33,8 @@ python3 "$HERE/desktop.py" serve "$W/notifications.json" "$W/items.json" &
 MODULES=$(find "$HOME/.local/share/flatpak/app/com.discordapp.Discord" -type d -path "*discord/modules/discord_utils" | head -1)
 curl -sf https://discord.com/api/v9/games/detectable -o "$W/detectable.json"
 cp "$(which node)" "$W/Discord"
+# The module expects Discord to have loaded this library
+patchelf --add-needed libXi.so.6 "$W/Discord"
 # Through the environment, so it works the same when the app restarts "Discord"
 export DETECTOR_ARGS="[\"$MODULES/discord_utils.node\", \"$W/detectable.json\", \"$W/detected.json\"]"
 NODE_OPTIONS="--require $HERE/detector.cjs" "$W/Discord" </dev/null >"$2/features-detector.log" 2>&1 &

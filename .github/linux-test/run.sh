@@ -8,6 +8,8 @@ DIR=$HOME/.var/app/$APP/detector
 mkdir -p "$DIR" "$2"
 # The app looks for a process with this name
 cp "$(which node)" "$DIR/Discord"
+# The module expects Discord to have loaded this library
+patchelf --add-needed libXi.so.6 "$DIR/Discord"
 cp "$HERE/detector.cjs" "$DIR/"
 curl -sf https://discord.com/api/v9/games/detectable -o "$DIR/detectable.json"
 flatpak run --user --command="$DIR/Discord" $APP "$DIR/detector.cjs" \
