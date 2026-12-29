@@ -1,79 +1,35 @@
 #!/bin/bash
 # Exploratory, so a failing step must not hide the next ones
 APP=com.discordapp.Discord
-MOD=$(flatpak info --user --show-location $APP)/files/discord/modules/discord_utils/discord_utils.node
-W=/tmp/games; mkdir -p $W
+MOD=/app/discord/modules/discord_utils/discord_utils.node
+D=$HOME/.var/app/$APP/cache/disactivity
 openbox >/dev/null 2>&1 &
-curl -s https://discord.com/api/v9/games/detectable -o $W/detectable.json
-for n in factorio celeste.exe; do cp /usr/bin/sleep $W/$n; $W/$n 300 & done
-PY=$(readlink -f $(command -v python3)); cp $PY $W/hades.exe
-PYTHONHOME=/usr $W/hades.exe .github/probe/window.py Hades &
-sleep 1
-nm -C $MOD | grep -iE " t " | grep -E "\(anonymous namespace\)::(Set|Clear|Notify)[A-Za-z0-9]*\(|DiscordProcessObserver::|ProcessObserver::Set" | cut -d" " -f3- | sort -u | cut -c1-200 | head -40
-cat > /tmp/gdb.txt <<'G'
-set pagination off
-set confirm off
-set breakpoint pending on
-set debuginfod enabled off
-handle SIGUSR1 SIGPIPE nostop noprint pass
-catch load discord_utils
-run
-delete
-python
-import gdb
-class T(gdb.Breakpoint):
-    n = 0
-    def stop(self):
-        self.n += 1
-        if self.n <= 2:
-            f = gdb.newest_frame(); names = []
-            for _ in range(5):
-                if f is None: break
-                names.append((f.name() or "?")[:90]); f = f.older()
-            print("TRACE", " <- ".join(names))
-        return False
-seen = """discord::ProcessObserver::Poll
-discord::ProcessObserver::PlatformInit
-discord::ProcessObserver::PlatformPollNow
-discord::ProcessObserver::FindOrAdd
-discord::ProcessObserver::TryMatchFromDB
-discord::ProcessObserver::TryMatchFromDistributorDB
-discord::DiscordProcessObserver::PollWithSnapshots
-discord::SteamObserver::Poll
-discord::SteamObserver::DetectSteamGame
-discord::SteamObserver::populateGamesFromLibrary
-discord::util::GetAllProcessIds
-discord::util::GetProcessInfo
-discord::CompareRunningProcesses""".split()
-for name in seen:
-    try: T(name)
-    except Exception as e: print("skip", name, e)
-class P(gdb.Breakpoint):
-    n = 0
-    def stop(self):
-        self.n += 1
-        if self.n in (1, 2, 3):
-            t = int(gdb.parse_and_eval("$rdi"))
-            for off in range(0x0, 0xf8, 8):
-                v = int(gdb.parse_and_eval("*(unsigned long*)%d" % (t + off)))
-                try: sym = gdb.execute("info symbol %d" % v, to_string=True).strip()[:150]
-                except Exception: sym = ""
-                print("OBJ hit", self.n, hex(off), hex(v), "" if "No symbol" in sym else sym)
-            for off in (0x28, 0x68):
-                q = int(gdb.parse_and_eval("*(unsigned long*)%d" % (t + off)))
-                print("OBJ null flag", hex(off), int(gdb.parse_and_eval("*(unsigned char*)%d" % (q + 16))))
-        return False
-P("*0x%x" % int(gdb.parse_and_eval("(unsigned long)&'discord::ProcessObserver::Poll'").cast(gdb.lookup_type("unsigned long"))) if False else "discord::ProcessObserver::Poll")
-try: print("OBJ", gdb.execute("ptype /o discord::ProcessObserver", to_string=True)[:3500])
-except Exception as e: print("OBJ no type", e)
-print("breakpoints", len(seen))
-end
-continue
-G
-export LD_PRELOAD=
-for mode in all; do
-timeout 45 gdb -q -batch -x /tmp/gdb.txt --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json $mode 14 $mode 2>&1 | grep -E "OBJ|TRACE|skip|^\[$mode|rror|^/\*|Callback" | grep -v exports: | cut -c1-300 | head -130 > /tmp/$mode.txt &
-done
-sleep 34
-cat /tmp/all.txt
+mkdir -p "$D/balatro" "$D/gmod"
+cp "$(which node)" "$D/node"
+cp .github/probe/detect.cjs .github/probe/window.py "$D/"
+curl -s https://discord.com/api/v9/games/detectable -o "$D/detectable.json"
+for n in hades.exe factorio balatro/balatro.exe gmod/hl2.exe plain; do cp /usr/bin/sleep "$D/$n"; done
+
+flatpak run --user --env=LD_PRELOAD=libXi.so.6 --command="$D/node" $APP "$D/detect.cjs" $MOD "$D/detectable.json" first 48 client >/tmp/first.txt 2>&1 &
+sleep 5
+CHILD=$(flatpak ps --columns=child-pid | head -1)
+in_box() { flatpak enter "$CHILD" /usr/bin/env HOME="$HOME" PATH=/usr/bin DISPLAY="$DISPLAY" "$@"; }
+mkdir -p /tmp/host-game && cp /usr/bin/sleep /tmp/host-game/celeste.exe && /tmp/host-game/celeste.exe 300 &
+in_box "$D/hades.exe" 300 &
+in_box "$D/factorio" 300 &
+in_box "$D/balatro/balatro.exe" 300 &
+in_box bash -c "exec -a '$D/gmod/hl2.exe -game garrysmod' $D/gmod/hl2.exe 300" &
+in_box SteamAppId=3065800 "$D/plain" 300 &
+in_box bash -c '
+S=$HOME/.steam/steam/steamapps; G=$S/common/Symbiosis/_disactivity
+mkdir -p $G && cp '"$D"'/plain $G/DisactivitySim
+printf "\"AppState\"\n{\n\t\"appid\"\t\t\"2874540\"\n\t\"universe\"\t\t\"1\"\n\t\"name\"\t\t\"Symbiosis\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Symbiosis\"\n}\n" > $S/appmanifest_2874540.acf
+printf "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"$HOME/.steam/steam\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"2874540\"\t\t\"0\"\n\t\t}\n\t}\n}\n" > $S/libraryfolders.vdf
+exec $G/DisactivitySim 300' &
+sleep 20
+echo "stopping hades"; pkill -f "disactivity/hades.exe"
+timeout 18 flatpak enter "$CHILD" /usr/bin/env HOME="$HOME" DISPLAY="$DISPLAY" LD_PRELOAD=libXi.so.6 "$D/node" "$D/detect.cjs" $MOD "$D/detectable.json" second 14 client >/tmp/second.txt 2>&1
+sleep 10
+grep -v exports: /tmp/first.txt; grep -v exports: /tmp/second.txt
+echo "real home:"; ls -la "$HOME/.steam" 2>&1
 exit 0
