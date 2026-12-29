@@ -4,6 +4,11 @@ name: Linux
 
 on:
   workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: true
   workflow_dispatch:
 
 permissions:
@@ -37,13 +42,19 @@ jobs:
       - name: Build slave
         working-directory: src-tauri/slave
         run: cargo build --release
+      # Signed like the Windows files: the updater only installs what this key signed
       - name: Build AppImage
         run: npx tauri build --bundles appimage
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPIMAGE_EXTRACT_AND_RUN: 1
-      - run: |
+      - name: Collect files
+        run: |
           mkdir out
-          cp src-tauri/target/release/bundle/appimage/*.AppImage "out/Disactivity.Steam_$(node -p "require('./package.json').version")_x86_64.AppImage"
+          name="Disactivity.Steam_$(node -p "require('./package.json').version")_x86_64.AppImage"
+          cp src-tauri/target/release/bundle/appimage/*.AppImage "out/$name"
+          cp src-tauri/target/release/bundle/appimage/*.AppImage.sig "out/$name.sig"
           ls -la out
       - uses: actions/upload-artifact@v7
         with:

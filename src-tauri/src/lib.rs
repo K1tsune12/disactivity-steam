@@ -1153,12 +1153,6 @@ fn show_notification(app: tauri::AppHandle, title: String, body: String) -> Resu
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-#[tauri::command(async)]
-fn show_notification(title: String, body: String) -> Result<(), String> {
-    linux::show_notification(&title, &body)
-}
-
 /// Set when the window is shown from the tray or a second launch (see keep_hidden_after_login)
 static WINDOW_SHOWN_BY_USER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1181,7 +1175,6 @@ struct TrayAction {
     game_id: String,
 }
 
-#[cfg(windows)]
 /// System tray icon: left click shows the window. The menu starts with Show and Quit;
 /// the window replaces it with running games and favorites (update_tray_menu).
 fn create_tray(app: &tauri::App) -> tauri::Result<()> {
@@ -1289,10 +1282,6 @@ fn update_tray_menu(app: tauri::AppHandle, data: TrayMenuData) -> Result<(), Str
         Ok(menu)
     };
 
-    // No tray icon on Linux yet
-    if cfg!(target_os = "linux") {
-        return Ok(());
-    }
     let menu = build().map_err(|e| e.to_string())?;
     app.tray_by_id(TRAY_ID)
         .ok_or("Tray icon not found")?
@@ -1350,12 +1339,6 @@ fn get_autostart() -> bool {
     autostart_is_this_exe()
 }
 
-#[cfg(target_os = "linux")]
-#[tauri::command]
-fn get_autostart() -> bool {
-    false
-}
-
 #[cfg(windows)]
 /// Turning it on points the entry to this exe. Turning it off removes the entry only when
 /// it is this exe's, so another copy of the app keeps its own.
@@ -1374,12 +1357,6 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
     }
-}
-
-#[cfg(target_os = "linux")]
-#[tauri::command]
-fn set_autostart(_enabled: bool) -> Result<(), String> {
-    Err("Starting at sign-in is not available on Linux yet".to_string())
 }
 
 #[cfg(windows)]
@@ -1534,6 +1511,7 @@ fn unregister_steam_favorite(game_id: String, state: tauri::State<'_, AppState>)
     release_steam_install(&state, &game_id, |i| i.favorite = false);
 }
 
+#[cfg(windows)]
 /// Play a timer sound: a file name from C:\Windows\Media or the full path of a .wav
 #[tauri::command]
 fn play_sound(sound: String) -> Result<(), String> {
@@ -1581,11 +1559,6 @@ fn play_wav(path: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
-fn play_wav(_path: &Path) -> Result<(), String> {
-    Err("Sounds are only supported on Windows".to_string())
-}
-
 #[cfg(windows)]
 /// Restart the Discord desktop client so it rereads the Steam library list
 #[tauri::command(async)]
@@ -1611,12 +1584,6 @@ fn restart_discord() -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-#[tauri::command(async)]
-fn restart_discord() -> Result<(), String> {
-    Err("Close Discord and open it again by hand: this is not available on Linux yet".to_string())
-}
-
 #[tauri::command(async)]
 fn start_game(
     game_id: String,
@@ -1631,6 +1598,16 @@ fn start_game(
     state: tauri::State<'_, AppState>,
 ) -> Result<StartGameResponse, String> {
     let _busy = BusyGame::mark(&state, &game_id)?;
+    #[cfg(target_os = "linux")]
+    linux::update::remember_start(linux::update::StartedGame {
+        game_id: game_id.clone(),
+        game_name: game_name.clone(),
+        executables: executables.clone(),
+        selected_executable: selected_executable.clone(),
+        arguments: arguments.clone(),
+        steam_app_ids: steam_app_ids.clone(),
+        use_steam,
+    });
 
     // Check if game is already running
     {
@@ -2026,12 +2003,6 @@ async fn check_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) 
     Ok(info)
 }
 
-#[cfg(target_os = "linux")]
-#[tauri::command]
-async fn check_update() -> Result<Option<UpdateInfo>, String> {
-    Err("Updates are not available on Linux yet".to_string())
-}
-
 #[cfg(windows)]
 /// Downloads the update found by check_update (its signature is checked by the updater),
 /// installs it and restarts. Progress goes to `on_progress` in percent.
@@ -2077,13 +2048,6 @@ async fn install_update(
     leave_games_for_update(true);
     app.exit(0);
     Ok(())
-}
-
-#[cfg(target_os = "linux")]
-#[tauri::command]
-async fn install_update(on_progress: Channel<u32>) -> Result<(), String> {
-    let _ = on_progress;
-    Err("Updates are not available on Linux yet".to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -2133,7 +2097,7 @@ pub fn run() {
                 repair_autostart_path();
             }
             #[cfg(target_os = "linux")]
-            linux::clean_stale_games();
+            linux::setup(app);
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
@@ -2149,19 +2113,44 @@ pub fn run() {
             get_running_games,
             get_favorites,
             toggle_favorite,
+            #[cfg(windows)]
             restart_discord,
             register_steam_favorites,
             unregister_steam_favorite,
+            #[cfg(windows)]
             play_sound,
             read_sound_file,
+            #[cfg(windows)]
             show_notification,
+            #[cfg(windows)]
             check_update,
+            #[cfg(windows)]
             install_update,
             update_tray_menu,
+            #[cfg(windows)]
             get_autostart,
+            #[cfg(windows)]
             set_autostart,
             launched_at_login,
-            keep_hidden_after_login
+            keep_hidden_after_login,
+            #[cfg(target_os = "linux")]
+            linux::desktop::restart_discord,
+            #[cfg(target_os = "linux")]
+            linux::desktop::play_sound,
+            #[cfg(target_os = "linux")]
+            linux::desktop::show_notification,
+            #[cfg(target_os = "linux")]
+            linux::desktop::get_autostart,
+            #[cfg(target_os = "linux")]
+            linux::desktop::set_autostart,
+            #[cfg(target_os = "linux")]
+            linux::desktop::tray_available,
+            #[cfg(target_os = "linux")]
+            linux::desktop::wait_for_discord,
+            #[cfg(target_os = "linux")]
+            linux::update::check_update,
+            #[cfg(target_os = "linux")]
+            linux::update::install_update
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

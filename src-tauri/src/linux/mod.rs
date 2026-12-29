@@ -6,6 +6,9 @@
 //! and outside. A Discord installed natively sees every process, so there the fake game
 //! runs like on Windows.
 
+pub mod desktop;
+pub mod update;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,16 +27,30 @@ const DISCORD_FLATPAKS: [&str; 3] = [
 ];
 const DISCORD_PROCESSES: [&str; 3] = ["Discord", "DiscordPTB", "DiscordCanary"];
 
-/// Set by the AppImage for its own bundled libraries: they break the system's programs
-const APPIMAGE_ENV: [&str; 8] = [
+/// Error code the window shows translated (see src/linux in the frontend)
+const DISCORD_CLOSED: &str = "discord_closed";
+
+/// Set by the AppImage for the app itself: other programs break or behave differently
+const APPIMAGE_ENV: [&str; 19] = [
     "LD_LIBRARY_PATH",
     "LD_PRELOAD",
     "GIO_EXTRA_MODULES",
     "GIO_MODULE_DIR",
     "GTK_PATH",
+    "GTK_DATA_PREFIX",
+    "GTK_EXE_PREFIX",
+    "GTK_IM_MODULE_FILE",
+    "GTK_THEME",
+    "GDK_BACKEND",
     "GDK_PIXBUF_MODULE_FILE",
+    "GSETTINGS_SCHEMA_DIR",
     "PYTHONHOME",
     "PYTHONPATH",
+    "APPDIR",
+    "APPIMAGE",
+    "ARGV0",
+    "OWD",
+    "WEBKIT_DISABLE_DMABUF_RENDERER",
 ];
 
 /// Where a fake game has to run for Discord to see it
@@ -51,7 +68,27 @@ fn system_command(program: &str) -> Command {
     for name in APPIMAGE_ENV {
         command.env_remove(name);
     }
+    // These have the AppImage's folders before the system's own
+    if let Some(app_dir) = std::env::var_os("APPDIR") {
+        for name in ["PATH", "XDG_DATA_DIRS"] {
+            let Some(value) = std::env::var_os(name) else {
+                continue;
+            };
+            let system = std::env::split_paths(&value).filter(|path| !path.starts_with(&app_dir));
+            if let Ok(value) = std::env::join_paths(system) {
+                command.env(name, value);
+            }
+        }
+    }
     command
+}
+
+pub fn setup(app: &tauri::App) {
+    clean_stale_games();
+    desktop::create_tray(app);
+    desktop::repair_autostart(app);
+    desktop::show_without_tray(app);
+    update::resume_games(app);
 }
 
 fn pid_namespace(pid: u32) -> Option<PathBuf> {
@@ -96,18 +133,19 @@ fn native_discord_running() -> bool {
     main_discord_processes().into_iter().any(|pid| pid_namespace(pid) == own)
 }
 
-fn flatpak_installed() -> bool {
+fn installed_flatpak() -> Option<String> {
     let user = dirs::data_dir().map(|dir| dir.join("flatpak/app"));
-    [Some(PathBuf::from("/var/lib/flatpak/app")), user]
-        .into_iter()
-        .flatten()
-        .any(|apps| DISCORD_FLATPAKS.iter().any(|id| apps.join(id).is_dir()))
+    let folders = [Some(PathBuf::from("/var/lib/flatpak/app")), user];
+    DISCORD_FLATPAKS
+        .iter()
+        .find(|id| folders.iter().flatten().any(|apps| apps.join(id).is_dir()))
+        .map(|id| id.to_string())
 }
 
 fn discord_target() -> DiscordTarget {
     if let Some((app_id, pid)) = running_flatpak() {
         DiscordTarget::Sandbox { app_id, pid }
-    } else if !native_discord_running() && flatpak_installed() {
+    } else if !native_discord_running() && installed_flatpak().is_some() {
         DiscordTarget::NotRunning
     } else {
         DiscordTarget::Host
@@ -125,7 +163,7 @@ pub fn games_dir() -> Result<PathBuf, String> {
             flatpak_games_dir(&app_id).ok_or_else(|| "Could not determine the home directory".to_string())
         }
         DiscordTarget::Host => Ok(std::env::temp_dir().join("disactivity")),
-        DiscordTarget::NotRunning => Err("Discord is closed. Open it first, then start the game".to_string()),
+        DiscordTarget::NotRunning => Err(DISCORD_CLOSED.to_string()),
     }
 }
 
@@ -322,12 +360,4 @@ pub fn steam_root() -> Option<PathBuf> {
         .into_iter()
         .filter_map(|path| fs::canonicalize(home.join(path)).ok())
         .find(|path| path.join("steamapps").is_dir())
-}
-
-pub fn show_notification(title: &str, body: &str) -> Result<(), String> {
-    system_command("notify-send")
-        .args(["--app-name=Disactivity Steam", "--", title, body])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Failed to show notification: {}", e))
 }

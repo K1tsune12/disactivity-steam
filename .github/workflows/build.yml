@@ -19,6 +19,9 @@ permissions:
 jobs:
   linux:
     uses: ./.github/workflows/linux.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   windows:
     runs-on: windows-latest
@@ -116,6 +119,19 @@ jobs:
           pattern: part-*
           path: out
           merge-multiple: true
+
+      # The Windows job made latest.json, this adds the AppImage to it. Only latest.json is
+      # published, not the .sig file.
+      - name: Add Linux to the update file
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: out
+        run: |
+          app=$(ls *.AppImage)
+          jq --arg signature "$(cat "$app.sig")" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$app" \
+            '.platforms["linux-x86_64"] = { signature: $signature, url: $url }' latest.json > new.json
+          mv new.json latest.json
+          rm "$app.sig"
 
       - run: ls -la out
 

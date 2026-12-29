@@ -42,7 +42,7 @@ import {
     type QueueEndAction,
     type TimerEndAction,
 } from "@/lib/settings"
-import { IS_LINUX } from "@/lib/platform"
+import { IS_LINUX } from "@/linux/platform"
 import { SOUND_PRESETS, findSoundPreset, pickSoundFile, playSound, soundFileName } from "@/lib/sound"
 import {
     ACCENTS,
@@ -525,12 +525,10 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                             <ListOrdered />
                             {t("settings.tabs.queue")}
                         </TabsTrigger>
-                        {!IS_LINUX && (
                         <TabsTrigger value="windows">
                             <AppWindow />
                             {t("settings.tabs.windows")}
                         </TabsTrigger>
-                        )}
                         <TabsTrigger value="autoClose">
                             <Power />
                             {t("settings.tabs.autoClose")}
@@ -565,19 +563,17 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                 />
                                 <AccentPicker />
                             </Section>
-                            {!IS_LINUX && (
                             <Section title={t("settings.translucency.title")} description={t("settings.translucency.hint")}>
                                 <ChoiceGroup
                                     value={translucency}
                                     onChange={(value) => setTranslucency(value as Translucency)}
-                                    choices={(["off", "glass", "mica", "acrylic"] as const).map((value) => ({
+                                    choices={(IS_LINUX ? (["off", "glass"] as const) : (["off", "glass", "mica", "acrylic"] as const)).map((value) => ({
                                         value,
                                         label: t(`settings.translucency.${value}`),
                                     }))}
                                 />
                             </Section>
-                            )}
-                            {!IS_LINUX && <UpdatesSection />}
+                            <UpdatesSection />
                             <AboutSection />
                         </TabsContent>
 
@@ -739,12 +735,15 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                 />
                             </Section>
                             <Section title={t("settings.windows.title")}>
-                                <SwitchRow
-                                    label={t("settings.windows.hideGameWindows")}
-                                    description={t("settings.windows.hideGameWindowsHint")}
-                                    checked={settings.hideGameWindows}
-                                    onCheckedChange={(checked) => setSettings({ hideGameWindows: checked })}
-                                />
+                                {/* The fake games have no window on Linux */}
+                                {!IS_LINUX && (
+                                    <SwitchRow
+                                        label={t("settings.windows.hideGameWindows")}
+                                        description={t("settings.windows.hideGameWindowsHint")}
+                                        checked={settings.hideGameWindows}
+                                        onCheckedChange={(checked) => setSettings({ hideGameWindows: checked })}
+                                    />
+                                )}
                                 <SwitchRow
                                     label={t("settings.windows.closeToTray")}
                                     description={t("settings.windows.closeToTrayHint")}

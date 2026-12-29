@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core"
 import { open } from "@tauri-apps/plugin-dialog"
+import { IS_LINUX } from "@/linux/platform"
 
 /** Built-in choices, all from C:\Windows\Media so nothing has to ship with the app */
 export const SOUND_PRESETS = [
@@ -52,7 +53,8 @@ function stopPlaying() {
 export async function playSound(sound: string): Promise<void> {
     const extension = sound.split(".").pop()?.toLowerCase() ?? ""
     const type = WEB_AUDIO_TYPES[extension]
-    if (!type) {
+    // On Linux the backend plays every format
+    if (!type || IS_LINUX) {
         return invoke("play_sound", { sound })
     }
 
