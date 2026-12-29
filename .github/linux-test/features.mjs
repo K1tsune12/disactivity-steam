@@ -41,13 +41,13 @@ const discordPids = () => {
     }
 }
 
-// The new "version" is the same file: only the number in latest.json is higher
-const update = { file: fs.readFileSync(appImage), signature: fs.readFileSync(signaturePath, "utf8").trim() }
+// The new "version" is the same file, signed as 99.0.0
+const update = { version: "99.0.0", file: fs.readFileSync(appImage), signature: fs.readFileSync(signaturePath, "utf8").trim() }
 https
     .createServer({ key: fs.readFileSync(`${work}/key.pem`), cert: fs.readFileSync(`${work}/cert.pem`) }, (request, response) => {
         if (request.url !== "/latest.json") return response.end(update.file)
         const url = `https://localhost:${UPDATE_PORT}/app.AppImage`
-        response.end(JSON.stringify({ version: "99.0.0", platforms: { "linux-x86_64": { signature: update.signature, url } } }))
+        response.end(JSON.stringify({ version: update.version, platforms: { "linux-x86_64": { signature: update.signature, url } } }))
     })
     .listen(UPDATE_PORT)
 
@@ -181,6 +181,11 @@ try {
     check(await waitFor(() => run("return window.updateError"), 30000), "a changed update is refused", await run("return window.updateError"))
     check(fs.statSync(appImage).ino === inode && fs.statSync(appImage).size === good.length, "the app's file is untouched")
     update.file = good
+    update.version = "98.0.0"
+    await invoke("check_update")
+    await install()
+    check(await waitFor(() => run("return window.updateError"), 30000), "an update signed as another version is refused", await run("return window.updateError"))
+    update.version = "99.0.0"
     await invoke("check_update")
     const oldPid = appPids()[0]
     await install()
@@ -198,7 +203,7 @@ try {
     spawn("gio", ["launch", entry], { detached: true, stdio: ["ignore", "inherit", "inherit"] }).unref()
     check(await waitFor(() => appPids().length === 1, 20000), "the sign-in entry opens the app", path.basename(appImage))
     await sleep(6000)
-    check(!visible(), "it starts hidden in the tray")
+    check(appPids().length === 1 && !visible(), "it starts hidden in the tray")
     trayClick("Show")
     check(await waitFor(visible), "and opens from there")
     trayClick("Quit")

@@ -8,7 +8,23 @@ mkdir -p "$W/bin" "$2"
 # A path that needs every kind of quoting in the sign-in entry
 APP="$HOME/My \$Apps \"é\"/Disactivity 100%.AppImage"
 mkdir -p "$(dirname "$APP")"
-cp "$1" "$APP"; chmod +x "$APP"
+
+# An update has to be signed for the version it announces, and a file signed as a newer
+# version with the project's key must not exist. So the project's key is checked apart, and the
+# app under test is the built one with the public key of a throwaway pair in its place.
+node "$HERE/signature.mjs" "$1" "$1.sig" "$HERE/../../src-tauri/tauri.conf.json"
+TAURI="npx --yes @tauri-apps/cli@$(node -p "require('$HERE/../../package-lock.json').packages['node_modules/@tauri-apps/cli'].version")"
+(cd "$W" && $TAURI signer generate --ci -p "" -f -w test.key >/dev/null 2>&1)
+chmod +x "$1"
+OFFSET=$("$1" --appimage-offset)
+unsquashfs -q -n -o "$OFFSET" -d "$W/app" "$1" >/dev/null
+node "$HERE/signature.mjs" --replace "$W/app/usr/bin/disactivity-steam" "$HERE/../../src-tauri/tauri.conf.json" "$W/test.key.pub"
+mksquashfs "$W/app" "$W/app.squashfs" -root-owned -noappend -quiet -no-progress -comp gzip -Xcompression-level 1 >/dev/null
+{ head -c "$OFFSET" "$1"; cat "$W/app.squashfs"; } > "$APP"
+chmod +x "$APP"
+rm -rf "$W/app" "$W/app.squashfs"
+cp "$APP" "$W/update.AppImage"
+(cd "$W" && $TAURI signer sign -f test.key -p "" --app-version 99.0.0 update.AppImage >/dev/null)
 
 # An own certificate authority for the update server
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Disactivity test" -keyout "$W/ca-key.pem" -out "$W/ca.pem" 2>/dev/null
@@ -42,6 +58,6 @@ export DETECTOR_ARGS="[\"$MODULES/discord_utils.node\", \"$W/detectable.json\", 
 NODE_OPTIONS="--require $HERE/detector.cjs" "$W/Discord" </dev/null >"$2/features-detector.log" 2>&1 &
 sleep 4
 status=0
-DISCORD_NODE_OPTIONS="--require $HERE/detector.cjs" timeout 330 node "$HERE/features.mjs" "$APP" "$1.sig" "$W" "$2" || status=$?
+DISCORD_NODE_OPTIONS="--require $HERE/detector.cjs" timeout 330 node "$HERE/features.mjs" "$APP" "$W/update.AppImage.sig" "$W" "$2" || status=$?
 grep -E "^(detected|total|error)" "$2/features-detector.log" | tail -8
 exit $status

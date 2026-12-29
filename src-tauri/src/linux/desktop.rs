@@ -147,8 +147,10 @@ pub fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String>
     let path = app_path()?;
     let path = path.to_str().filter(|path| !path.contains('\n')).ok_or("Unsupported app path")?;
     let icon = icon_path().map(|icon| format!("Icon={}\n", icon.display())).unwrap_or_default();
+    // Through env, because GLib refuses a program with "%%" in its path (it looks for the file
+    // before it turns it into "%")
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Disactivity Steam\nExec={} {}\n{}Terminal=false\n{}{}\n",
+        "[Desktop Entry]\nType=Application\nName=Disactivity Steam\nExec=env {} {}\n{}Terminal=false\n{}{}\n",
         exec_quote(path),
         AUTOSTART_ARG,
         icon,
