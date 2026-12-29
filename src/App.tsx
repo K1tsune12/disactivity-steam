@@ -568,8 +568,8 @@ export default function GameLauncher() {
         toast.info(titleText, { description: <Translated text={body} />, duration: Infinity })
         getCurrentWindow().requestUserAttention(UserAttentionType.Informational).catch(console.error)
         await invoke("show_notification", {
-            title: typeof title === "string" ? title : t(title.key, title.values),
-            body: t(body.key, body.values),
+            title: typeof title === "string" ? title : t(title.key, title.values ?? {}),
+            body: t(body.key, body.values ?? {}),
         })
     }
 

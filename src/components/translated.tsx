@@ -10,5 +10,5 @@ export interface TextKey {
  *  their content, so a string translated when they opened would stay in the old language) */
 export function Translated({ text }: { text: TextKey }) {
     const { t } = useTranslation()
-    return <>{t(text.key, text.values)}</>
+    return <>{t(text.key, text.values ?? {})}</>
 }
