@@ -1,6 +1,6 @@
 // Runs the built app and checks that Discord's detection module sees its fake games.
 // Usage: node test.mjs <AppImage> <detected.json> <output folder>
-import { spawn, execFileSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import fs from "node:fs"
 
 const [, , appImage, detectedPath, outDir] = process.argv
@@ -115,7 +115,16 @@ try {
     check(favorite && (await invoke("get_favorites")).includes(HADES), "favorites are saved")
 
     // A crash of the app must not leave games behind
-    execFileSync("pkill", ["-9", "-f", "usr/bin/disactivity-steam"])
+    const appPids = fs.readdirSync("/proc").filter((pid) => {
+        try {
+            return /^\d+$/.test(pid) && fs.readlinkSync(`/proc/${pid}/exe`).endsWith("/usr/bin/disactivity-steam")
+        } catch {
+            return false
+        }
+    })
+    check(appPids.length === 1, "the app's process is found", appPids.join(" "))
+    check(detected().length === 5, "five games are running before the app is killed")
+    for (const pid of appPids) process.kill(Number(pid), "SIGKILL")
     check(await waitFor(() => detected().length === 0), "every game ends when the app is killed", JSON.stringify(detected()))
 } catch (error) {
     check(false, "test run", error.stack)
