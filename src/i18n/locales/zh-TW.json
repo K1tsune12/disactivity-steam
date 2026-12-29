@@ -1,0 +1,343 @@
+{
+  "search": {
+    "placeholder": "用名稱或 ID 搜尋遊戲...",
+    "steamOnlyFilter": "只顯示 Steam 收藏庫遊戲"
+  },
+  "actions": {
+    "refresh": "重新整理",
+    "run": "執行",
+    "stop": "停止",
+    "restartDiscord": "重新啟動 Discord"
+  },
+  "loading": {
+    "games": "正在從 Discord 載入遊戲..."
+  },
+  "favorites": {
+    "title": "最愛",
+    "add": "新增到最愛",
+    "remove": "從最愛移除"
+  },
+  "running": {
+    "title": "正在執行"
+  },
+  "gameCard": {
+    "executables": "執行檔",
+    "id": "ID",
+    "steamOnly": "Discord 沒有這款遊戲的執行檔，因此會以 Steam 收藏庫模式執行：在你的 Steam 收藏庫中建立一個假的安裝項目（不會下載，你的帳號也不需要擁有這款遊戲），停止後就會移除。",
+    "runViaSteam": "透過 Steam 收藏庫執行",
+    "resetTimer": "重新計時",
+    "resetTimerHint": "重新計時：任務計時器會從零開始。遊戲會繼續執行，Discord 也會保留已計算的進度。",
+    "arguments": "參數…",
+    "argumentsTitle": "{{name}} 的參數",
+    "argumentsDescription": "啟動假遊戲時使用的命令列參數。有些遊戲必須帶有正確的參數，Discord 才能辨識。",
+    "argumentsPlaceholder": "沒有參數",
+    "argumentsDefault": "Discord 的預設值：{{value}}",
+    "argumentsNoDefault": "Discord 沒有列出這款遊戲的參數。",
+    "argumentsRestore": "還原預設值",
+    "argumentsCancel": "取消",
+    "argumentsSave": "儲存",
+    "argumentsCustom": "已編輯"
+  },
+  "pagination": {
+    "label": "分頁",
+    "previous": "上一頁",
+    "next": "下一頁",
+    "previousAria": "前往上一頁",
+    "nextAria": "前往下一頁",
+    "morePages": "更多頁面",
+    "goToPage": "跳至頁碼：",
+    "of": "/"
+  },
+  "footer": {
+    "running": "{{count}} 個執行中",
+    "favorite": "個最愛",
+    "favorites": "個最愛",
+    "showing": "顯示",
+    "game": "個遊戲",
+    "games": "個遊戲",
+    "page": "頁碼",
+    "noGames": "沒有可顯示的遊戲"
+  },
+  "emptyState": {
+    "noGamesFound": "找不到符合搜尋條件的遊戲。"
+  },
+  "toast": {
+    "refreshed": {
+      "title": "已重新整理",
+      "description": "已從 Discord API 載入 {{count}} 個遊戲。"
+    },
+    "loadedFromCache": {
+      "title": "已從快取載入",
+      "description": "已從快取載入 {{count}} 個遊戲。"
+    },
+    "offline": {
+      "title": "正在使用已儲存的清單",
+      "description": "無法從 Discord 下載清單（{{error}}）。目前使用 {{date}} 儲存的清單，共 {{count}} 個遊戲。按一下「重新整理」再試一次。",
+      "refreshFailed": "無法重新整理，將保留目前的清單。（{{error}}）"
+    },
+    "error": {
+      "title": "錯誤",
+      "fetchFailed": "取得遊戲失敗：{{error}}"
+    },
+    "fetchError": {
+      "network": "沒有網路連線",
+      "timeout": "Discord 回應時間過長",
+      "parse": "Discord 的回應無效",
+      "status": "Discord 傳回錯誤 {{status}}"
+    },
+    "cannotStartGame": {
+      "title": "無法啟動遊戲",
+      "noExecutables": "這款遊戲沒有定義執行檔。"
+    },
+    "gameStarted": {
+      "title": "遊戲已啟動",
+      "description": "{{name}} 正在執行。"
+    },
+    "failedToStartGame": {
+      "title": "啟動遊戲失敗"
+    },
+    "gameStopped": {
+      "title": "遊戲已停止",
+      "description": "{{name}} 已停止。"
+    },
+    "timerReset": {
+      "title": "已重新計時",
+      "description": "{{name}} 的計時器已從零開始。"
+    },
+    "failedToStopGame": {
+      "title": "停止遊戲失敗"
+    },
+    "addedToFavorites": {
+      "title": "已新增到最愛"
+    },
+    "removedFromFavorites": {
+      "title": "已從最愛移除"
+    },
+    "failedToUpdateFavorites": {
+      "title": "更新最愛失敗"
+    },
+    "discordRestartNeeded": {
+      "title": "如有需要，請重新啟動 Discord",
+      "description": "如果 Discord 沒有顯示你正在玩 {{name}}，請重新啟動 Discord 一次，讓它重新讀取 Steam 收藏庫。請讓遊戲在這裡繼續執行。",
+      "favorites": "已將 {{count}} 個最愛的 Steam 遊戲加入你的 Steam 收藏庫。請重新啟動 Discord 一次，讓它偵測到這些遊戲。"
+    }
+  },
+  "theme": {
+    "light": "淺色",
+    "dark": "深色"
+  },
+  "taskManager": {
+    "title": "執行中的遊戲",
+    "stopAll": "停止所有遊戲"
+  },
+  "settings": {
+    "title": "設定",
+    "open": "開啟設定",
+    "language": "語言",
+    "appearance": "外觀",
+    "languages": {
+      "ptBR": "Português (Brasil)",
+      "enUS": "English",
+      "esES": "Español",
+      "zhTW": "繁體中文",
+      "zhCN": "简体中文"
+    },
+    "questTimer": {
+      "title": "任務計時器",
+      "show": "顯示任務進度",
+      "minutes_other": "{{count}} 分鐘",
+      "notify": "計時結束時通知",
+      "customPlaceholder": "其他時間（分鐘）",
+      "add": "新增時間",
+      "remove": "移除這個時間",
+      "whenEnds": "計時結束時",
+      "actions": {
+        "none": "不執行任何動作",
+        "stop": "停止遊戲",
+        "stopAndClose": "停止遊戲並關閉 Disactivity"
+      },
+      "sound": "播放音效",
+      "duration": "時間長度",
+      "durationHint": "任務通常需要 15 分鐘。你可以在下方新增其他時間，新增後會保留。"
+    },
+    "windows": {
+      "title": "Windows",
+      "hideGameWindows": "在工作列中隱藏遊戲視窗",
+      "closeToTray": "關閉時縮小到系統匣",
+      "hideGameWindowsHint": "Discord 仍會偵測到遊戲，只是視窗不會出現在工作列和 Alt+Tab 中。",
+      "closeToTrayHint": "關閉按鈕會隱藏應用程式。若要結束，請使用系統匣圖示。",
+      "startup": "啟動",
+      "autostart": "隨 Windows 啟動",
+      "autostartHint": "登入 Windows 時，在系統匣中隱藏啟動。",
+      "autostartError": "無法變更隨 Windows 啟動的設定"
+    },
+    "autoClose": {
+      "title": "關閉 Disactivity",
+      "enable_other": "{{count}} 分鐘後關閉",
+      "at": "將於 {{time}} 關閉",
+      "placeholder": "分鐘",
+      "start": "排程",
+      "hint": "停止所有遊戲並關閉應用程式。僅適用於這次執行。"
+    },
+    "sound": {
+      "current": "音效：{{name}}",
+      "chooseFile": "選擇音訊檔案...",
+      "preview": "試聽",
+      "error": "無法播放音效",
+      "presets": {
+        "calendar": "提醒",
+        "notify": "通知",
+        "message": "訊息",
+        "tada": "Tada",
+        "chimes": "鐘聲",
+        "alarm": "鬧鐘",
+        "ring": "鈴聲"
+      },
+      "hint": "Windows 音效，或你自己的音訊檔案（wav、mp3、ogg、m4a、flac）。"
+    },
+    "back": "返回",
+    "tabs": {
+      "general": "一般",
+      "timer": "計時器",
+      "windows": "Windows",
+      "autoClose": "關閉應用程式",
+      "queue": "佇列"
+    },
+    "translucency": {
+      "title": "透明度",
+      "hint": "「玻璃」會顯示視窗後方的桌面。「Mica」（Windows 11）和「壓克力」是 Windows 效果，會為背景加上色調和模糊。",
+      "off": "關閉",
+      "mica": "Mica",
+      "acrylic": "壓克力",
+      "glass": "玻璃"
+    },
+    "queue": {
+      "title": "遊戲佇列",
+      "hint": "依序執行清單中的遊戲，例如連續完成多個任務。",
+      "enable": "開啟佇列模式",
+      "enableHint": "在遊戲上方顯示佇列，並在每個遊戲上顯示清單按鈕。關閉時，應用程式不會有任何變化。",
+      "minutes": "每個遊戲的時間",
+      "minutesHint": "從遊戲啟動時開始計算，與進度列相同。",
+      "break": "遊戲之間的休息時間",
+      "breakHint": "下一個遊戲啟動前的暫停時間。",
+      "noBreak": "不休息",
+      "whenEnds": "佇列結束時",
+      "endActions": {
+        "none": "不執行任何動作",
+        "close": "關閉 Disactivity"
+      },
+      "startAtLogin": "Windows 開啟 Disactivity 時啟動佇列",
+      "startAtLoginHint": "使用目前選取的清單啟動。",
+      "startAtLoginNeedsAutostart": "請先在 Windows 分頁中開啟「隨 Windows 啟動」。",
+      "customPlaceholder": "其他時間（分鐘）",
+      "use": "使用"
+    },
+    "accent": {
+      "title": "主要顏色",
+      "discord": "Discord 藍",
+      "blue": "藍色",
+      "violet": "紫色",
+      "pink": "粉紅色",
+      "red": "紅色",
+      "orange": "橘色",
+      "green": "綠色",
+      "teal": "藍綠色"
+    }
+  },
+  "notifications": {
+    "gameEnded": {
+      "body": "假遊戲在 Disactivity 之外被關閉，因此 Discord 活動已停止。"
+    },
+    "timerEnd": {
+      "body": "{{count}} 分鐘的計時已結束。",
+      "stopped": "{{count}} 分鐘的計時已結束，遊戲已停止。"
+    },
+    "appClosed": {
+      "title": "Disactivity 已關閉",
+      "timerEnd": "{{count}} 分鐘的計時已結束。沒有其他遊戲在執行，因此 Disactivity 已關閉。",
+      "scheduled": "{{count}} 分鐘的排程已結束。"
+    }
+  },
+  "updates": {
+    "title": "更新",
+    "checkOnStart": "啟動時檢查更新",
+    "checkOnStartHint": "有新版本時會通知你。你可以選擇是否立即更新。",
+    "installed": "已安裝的版本：{{version}}",
+    "check": "檢查更新",
+    "checking": "正在檢查更新...",
+    "upToDate": "你使用的是最新版本。",
+    "available": "版本 {{version}} 已推出。",
+    "install": "更新到 {{version}} 並重新啟動",
+    "installing": "正在下載版本 {{version}}... {{progress}}%",
+    "checkFailed": "無法檢查更新。請檢查網路連線後再試一次。",
+    "installFailed": "無法更新：{{error}}",
+    "prompt": {
+      "title": "版本 {{version}} 已推出",
+      "description": "要立即更新嗎？Disactivity 將會重新啟動。執行中的遊戲會繼續執行。",
+      "confirm": "更新並重新啟動",
+      "cancel": "稍後再說"
+    },
+    "tooltip": {
+      "available": "版本 {{version}} 已推出，按一下即可更新",
+      "failed": "更新失敗，按一下即可重試"
+    }
+  },
+  "queue": {
+    "defaultName": "我的清單",
+    "newListName": "清單 {{number}}",
+    "newList": "新增清單",
+    "rename": "重新命名清單",
+    "clear": "移除所有遊戲",
+    "delete": "刪除清單",
+    "save": "儲存",
+    "cancel": "取消",
+    "undo": "復原",
+    "cleared": "已從 {{name}} 移除遊戲",
+    "deleted": "已刪除清單 {{name}}",
+    "start": "啟動佇列",
+    "stop": "停止佇列",
+    "skip": "略過",
+    "settings": "佇列設定",
+    "expand": "顯示清單",
+    "collapse": "隱藏清單",
+    "timing": "每個遊戲 {{minutes}} 分鐘，休息 {{breakMinutes}} 分鐘。佇列只會停止由它啟動的遊戲。",
+    "timingNoBreak": "每個遊戲 {{minutes}} 分鐘，不休息。佇列只會停止由它啟動的遊戲。",
+    "empty": "清單是空的。請使用遊戲上的清單按鈕來新增遊戲。",
+    "missingGame": "遊戲 {{id}}（不在 Discord 的清單中，將會略過）",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "remove": "從清單移除",
+    "addToList": "加入清單",
+    "removeFromList": "從清單移除（位置 {{position}}）",
+    "status": {
+      "starting": "正在啟動 {{name}}...",
+      "playing": "正在執行 {{name}}（第 {{position}} 個，共 {{total}} 個），剩餘 {{time}}",
+      "break": "休息中，{{name}} 將在 {{time}} 後啟動"
+    },
+    "notifications": {
+      "title": "佇列已完成",
+      "finished": "清單中的所有遊戲都已執行完畢。",
+      "finishedClosing": "清單中的所有遊戲都已執行完畢。沒有其他遊戲在執行，因此 Disactivity 已關閉。",
+      "stoppedTitle": "佇列已停止",
+      "nothingStarted": "清單中沒有任何遊戲能夠啟動。",
+      "loginNoGames": "遊戲清單未載入，因此佇列沒有啟動。請檢查網路連線，然後從應用程式啟動佇列。",
+      "loginEmptyList": "選取的清單是空的，因此佇列沒有啟動。請在應用程式中新增遊戲。",
+      "stopFailed": "{{name}} 的時間結束後無法關閉，因此佇列已停止。請使用工作管理員關閉遊戲。再次啟動佇列時，會從第一個遊戲開始。"
+    }
+  },
+  "tray": {
+    "show": "顯示",
+    "quit": "結束",
+    "running": "執行中（{{total}}）",
+    "stop": "停止 {{name}}",
+    "favorites": "啟動最愛的遊戲",
+    "queueStart": "啟動佇列：{{name}}",
+    "queueStop": "停止佇列"
+  },
+  "about": {
+    "title": "關於",
+    "repository": "GitHub",
+    "releases": "新功能",
+    "reportIssue": "回報問題"
+  }
+}

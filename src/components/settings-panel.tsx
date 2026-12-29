@@ -57,7 +57,7 @@ import {
 import { checkForUpdate, installUpdate, useUpdateStatus } from "@/lib/updater"
 import { cn } from "@/lib/utils"
 
-type SupportedLanguage = "pt-BR" | "en-US" | "es-ES"
+type SupportedLanguage = "pt-BR" | "en-US" | "es-ES" | "zh-TW" | "zh-CN"
 export type SettingsTab = "general" | "timer" | "queue" | "windows" | "autoClose"
 
 const REPO_URL = "https://github.com/K1tsune12/disactivity-steam"
@@ -65,6 +65,7 @@ const QUEUE_MINUTES_OPTIONS = [15, 30, 45, 60]
 const QUEUE_BREAK_OPTIONS = [0, 1, 5, 10]
 
 function getSupportedLanguage(language: string): SupportedLanguage {
+    if (language === "zh-TW" || language === "zh-CN") return language
     const baseLanguage = language.toLowerCase().split("-")[0]
     if (baseLanguage === "pt") return "pt-BR"
     if (baseLanguage === "es") return "es-ES"
@@ -545,6 +546,8 @@ export function SettingsPanel({ onClose, initialTab = "general" }: SettingsPanel
                                         { value: "pt-BR", label: t("settings.languages.ptBR") },
                                         { value: "en-US", label: t("settings.languages.enUS") },
                                         { value: "es-ES", label: t("settings.languages.esES") },
+                                        { value: "zh-TW", label: t("settings.languages.zhTW") },
+                                        { value: "zh-CN", label: t("settings.languages.zhCN") },
                                     ]}
                                 />
                             </Section>

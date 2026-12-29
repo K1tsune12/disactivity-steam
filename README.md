@@ -51,7 +51,7 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
 - 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
 - 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app. If the app crashes or is killed, the next launch takes over the fake games that are still running, timers included, and removes the rest
-- 🌐 **Languages**: Portuguese (Brazil), English and Spanish, chosen in Settings or taken from the system
+- 🌐 **Languages**: Portuguese (Brazil), English, Spanish, Traditional Chinese and Simplified Chinese, chosen in Settings or taken from the system
 
 ## 📸 Screenshots
 
@@ -82,7 +82,7 @@ The gear button in the title bar opens **Settings**, a full window screen with t
 
 | Option | What it does |
 |---|---|
-| Language | Portuguese (Brazil), English or Spanish |
+| Language | Portuguese (Brazil), English, Spanish, Traditional Chinese or Simplified Chinese |
 | Quest timer | Progress bar of 15, 30, 45 or 60 minutes, or off. Other lengths can be added and stay saved in the list |
 | Notify when the timer ends | Windows notification when the timer is reached |
 | Play a sound | Sound when the timer ends: Reminder, Notification, Message, Tada, Chimes, Alarm, Ringtone (Windows sounds) or your own audio file (wav, mp3, ogg, m4a, flac) |
@@ -205,7 +205,7 @@ disactivity-steam/
 - Tray menu with running games, favorites and the queue
 - Start with Windows
 - Choice of main color
-- Portuguese (Brazil) translation
+- Portuguese (Brazil), Traditional Chinese and Simplified Chinese translations
 - Steam is also found through the machine-wide install path when the user entry is missing
 
 
@@ -228,3 +228,4 @@ MIT, see [LICENSE](LICENSE). Based on [Disactivity](https://github.com/holasoyen
 - [holasoyender](https://github.com/holasoyender), author of the original Disactivity
 - [K1tsune12](https://github.com/K1tsune12), Steam library mode and the other changes in this fork
 - [kevenemanuel773-tech](https://github.com/kevenemanuel773-tech/disactivitybetter), Portuguese translation and the settings menu this fork's version is based on
+- [Neo1102](https://github.com/Neo1102), [Traditional Chinese translation](https://github.com/holasoyender/disactivity/pull/6) this fork's version started from

@@ -1,0 +1,343 @@
+{
+  "search": {
+    "placeholder": "按名称或 ID 搜索游戏...",
+    "steamOnlyFilter": "仅显示 Steam 库游戏"
+  },
+  "actions": {
+    "refresh": "刷新",
+    "run": "运行",
+    "stop": "停止",
+    "restartDiscord": "重启 Discord"
+  },
+  "loading": {
+    "games": "正在从 Discord 加载游戏..."
+  },
+  "favorites": {
+    "title": "收藏",
+    "add": "添加到收藏",
+    "remove": "取消收藏"
+  },
+  "running": {
+    "title": "正在运行"
+  },
+  "gameCard": {
+    "executables": "可执行文件",
+    "id": "ID",
+    "steamOnly": "Discord 没有这款游戏的可执行文件，因此会以 Steam 库模式运行：在你的 Steam 库中创建一个虚假的安装项（不会下载，你的账号也无需拥有这款游戏），停止后即会移除。",
+    "runViaSteam": "通过 Steam 库运行",
+    "resetTimer": "重新计时",
+    "resetTimerHint": "重新计时：任务计时器将从零开始。游戏会继续运行，Discord 也会保留已计算的进度。",
+    "arguments": "参数…",
+    "argumentsTitle": "{{name}} 的参数",
+    "argumentsDescription": "启动虚假游戏时使用的命令行参数。有些游戏必须带有正确的参数，Discord 才能识别。",
+    "argumentsPlaceholder": "无参数",
+    "argumentsDefault": "Discord 的默认值：{{value}}",
+    "argumentsNoDefault": "Discord 没有列出这款游戏的参数。",
+    "argumentsRestore": "恢复默认值",
+    "argumentsCancel": "取消",
+    "argumentsSave": "保存",
+    "argumentsCustom": "已编辑"
+  },
+  "pagination": {
+    "label": "分页",
+    "previous": "上一页",
+    "next": "下一页",
+    "previousAria": "转到上一页",
+    "nextAria": "转到下一页",
+    "morePages": "更多页面",
+    "goToPage": "跳转到页码：",
+    "of": "/"
+  },
+  "footer": {
+    "running": "{{count}} 个运行中",
+    "favorite": "个收藏",
+    "favorites": "个收藏",
+    "showing": "显示",
+    "game": "个游戏",
+    "games": "个游戏",
+    "page": "页码",
+    "noGames": "没有可显示的游戏"
+  },
+  "emptyState": {
+    "noGamesFound": "未找到符合搜索条件的游戏。"
+  },
+  "toast": {
+    "refreshed": {
+      "title": "已刷新",
+      "description": "已从 Discord API 加载 {{count}} 个游戏。"
+    },
+    "loadedFromCache": {
+      "title": "已从缓存加载",
+      "description": "已从缓存加载 {{count}} 个游戏。"
+    },
+    "offline": {
+      "title": "正在使用已保存的列表",
+      "description": "无法从 Discord 下载列表（{{error}}）。当前使用 {{date}} 保存的列表，共 {{count}} 个游戏。点击“刷新”重试。",
+      "refreshFailed": "无法刷新，将保留当前列表。（{{error}}）"
+    },
+    "error": {
+      "title": "错误",
+      "fetchFailed": "获取游戏失败：{{error}}"
+    },
+    "fetchError": {
+      "network": "没有网络连接",
+      "timeout": "Discord 响应时间过长",
+      "parse": "Discord 的响应无效",
+      "status": "Discord 返回错误 {{status}}"
+    },
+    "cannotStartGame": {
+      "title": "无法启动游戏",
+      "noExecutables": "这款游戏没有定义可执行文件。"
+    },
+    "gameStarted": {
+      "title": "游戏已启动",
+      "description": "{{name}} 正在运行。"
+    },
+    "failedToStartGame": {
+      "title": "启动游戏失败"
+    },
+    "gameStopped": {
+      "title": "游戏已停止",
+      "description": "{{name}} 已停止。"
+    },
+    "timerReset": {
+      "title": "已重新计时",
+      "description": "{{name}} 的计时器已从零开始。"
+    },
+    "failedToStopGame": {
+      "title": "停止游戏失败"
+    },
+    "addedToFavorites": {
+      "title": "已添加到收藏"
+    },
+    "removedFromFavorites": {
+      "title": "已取消收藏"
+    },
+    "failedToUpdateFavorites": {
+      "title": "更新收藏失败"
+    },
+    "discordRestartNeeded": {
+      "title": "如有需要，请重启 Discord",
+      "description": "如果 Discord 没有显示你正在玩 {{name}}，请重启 Discord 一次，让它重新读取 Steam 库。请让游戏在这里继续运行。",
+      "favorites": "已将 {{count}} 个收藏的 Steam 游戏添加到你的 Steam 库。请重启 Discord 一次，让它检测到这些游戏。"
+    }
+  },
+  "theme": {
+    "light": "浅色",
+    "dark": "深色"
+  },
+  "taskManager": {
+    "title": "运行中的游戏",
+    "stopAll": "停止所有游戏"
+  },
+  "settings": {
+    "title": "设置",
+    "open": "打开设置",
+    "language": "语言",
+    "appearance": "外观",
+    "languages": {
+      "ptBR": "Português (Brasil)",
+      "enUS": "English",
+      "esES": "Español",
+      "zhTW": "繁體中文",
+      "zhCN": "简体中文"
+    },
+    "questTimer": {
+      "title": "任务计时器",
+      "show": "显示任务进度",
+      "minutes_other": "{{count}} 分钟",
+      "notify": "计时结束时通知",
+      "customPlaceholder": "其他时间（分钟）",
+      "add": "添加时间",
+      "remove": "移除此时间",
+      "whenEnds": "计时结束时",
+      "actions": {
+        "none": "不执行任何操作",
+        "stop": "停止游戏",
+        "stopAndClose": "停止游戏并关闭 Disactivity"
+      },
+      "sound": "播放声音",
+      "duration": "时长",
+      "durationHint": "任务通常需要 15 分钟。你可以在下方添加其他时长，添加后会保留。"
+    },
+    "windows": {
+      "title": "Windows",
+      "hideGameWindows": "在任务栏中隐藏游戏窗口",
+      "closeToTray": "关闭时最小化到系统托盘",
+      "hideGameWindowsHint": "Discord 仍会检测到游戏，只是窗口不会出现在任务栏和 Alt+Tab 中。",
+      "closeToTrayHint": "关闭按钮会隐藏应用。如需退出，请使用托盘图标。",
+      "startup": "启动",
+      "autostart": "随 Windows 启动",
+      "autostartHint": "登录 Windows 时，在系统托盘中隐藏启动。",
+      "autostartError": "无法更改随 Windows 启动的设置"
+    },
+    "autoClose": {
+      "title": "关闭 Disactivity",
+      "enable_other": "{{count}} 分钟后关闭",
+      "at": "将于 {{time}} 关闭",
+      "placeholder": "分钟",
+      "start": "定时",
+      "hint": "停止所有游戏并关闭应用。仅对本次运行有效。"
+    },
+    "sound": {
+      "current": "声音：{{name}}",
+      "chooseFile": "选择音频文件...",
+      "preview": "试听",
+      "error": "无法播放声音",
+      "presets": {
+        "calendar": "提醒",
+        "notify": "通知",
+        "message": "消息",
+        "tada": "Tada",
+        "chimes": "钟声",
+        "alarm": "闹钟",
+        "ring": "铃声"
+      },
+      "hint": "Windows 声音，或你自己的音频文件（wav、mp3、ogg、m4a、flac）。"
+    },
+    "back": "返回",
+    "tabs": {
+      "general": "常规",
+      "timer": "计时器",
+      "windows": "Windows",
+      "autoClose": "关闭应用",
+      "queue": "队列"
+    },
+    "translucency": {
+      "title": "透明度",
+      "hint": "“玻璃”会显示窗口后方的桌面。“云母”（Windows 11）和“亚克力”是 Windows 效果，会为背景添加色调和模糊。",
+      "off": "关闭",
+      "mica": "云母",
+      "acrylic": "亚克力",
+      "glass": "玻璃"
+    },
+    "queue": {
+      "title": "游戏队列",
+      "hint": "依次运行列表中的游戏，例如连续完成多个任务。",
+      "enable": "开启队列模式",
+      "enableHint": "在游戏上方显示队列，并在每个游戏上显示列表按钮。关闭时，应用不会有任何变化。",
+      "minutes": "每个游戏的时间",
+      "minutesHint": "从游戏启动时开始计算，与进度条一致。",
+      "break": "游戏之间的休息时间",
+      "breakHint": "下一个游戏启动前的暂停时间。",
+      "noBreak": "不休息",
+      "whenEnds": "队列结束时",
+      "endActions": {
+        "none": "不执行任何操作",
+        "close": "关闭 Disactivity"
+      },
+      "startAtLogin": "Windows 打开 Disactivity 时启动队列",
+      "startAtLoginHint": "使用当前选中的列表启动。",
+      "startAtLoginNeedsAutostart": "请先在 Windows 选项卡中开启“随 Windows 启动”。",
+      "customPlaceholder": "其他时间（分钟）",
+      "use": "使用"
+    },
+    "accent": {
+      "title": "主色调",
+      "discord": "Discord 蓝",
+      "blue": "蓝色",
+      "violet": "紫色",
+      "pink": "粉色",
+      "red": "红色",
+      "orange": "橙色",
+      "green": "绿色",
+      "teal": "青色"
+    }
+  },
+  "notifications": {
+    "gameEnded": {
+      "body": "虚假游戏在 Disactivity 之外被关闭，因此 Discord 活动已停止。"
+    },
+    "timerEnd": {
+      "body": "{{count}} 分钟的计时已结束。",
+      "stopped": "{{count}} 分钟的计时已结束，游戏已停止。"
+    },
+    "appClosed": {
+      "title": "Disactivity 已关闭",
+      "timerEnd": "{{count}} 分钟的计时已结束。没有其他游戏在运行，因此 Disactivity 已关闭。",
+      "scheduled": "{{count}} 分钟的定时已结束。"
+    }
+  },
+  "updates": {
+    "title": "更新",
+    "checkOnStart": "启动时检查更新",
+    "checkOnStartHint": "有新版本时会通知你。你可以选择是否立即更新。",
+    "installed": "已安装的版本：{{version}}",
+    "check": "检查更新",
+    "checking": "正在检查更新...",
+    "upToDate": "你使用的是最新版本。",
+    "available": "版本 {{version}} 已发布。",
+    "install": "更新到 {{version}} 并重启",
+    "installing": "正在下载版本 {{version}}... {{progress}}%",
+    "checkFailed": "无法检查更新。请检查网络连接后重试。",
+    "installFailed": "无法更新：{{error}}",
+    "prompt": {
+      "title": "版本 {{version}} 已发布",
+      "description": "要立即更新吗？Disactivity 将会重启。运行中的游戏会继续运行。",
+      "confirm": "更新并重启",
+      "cancel": "以后再说"
+    },
+    "tooltip": {
+      "available": "版本 {{version}} 已发布，点击即可更新",
+      "failed": "更新失败，点击重试"
+    }
+  },
+  "queue": {
+    "defaultName": "我的列表",
+    "newListName": "列表 {{number}}",
+    "newList": "新建列表",
+    "rename": "重命名列表",
+    "clear": "移除所有游戏",
+    "delete": "删除列表",
+    "save": "保存",
+    "cancel": "取消",
+    "undo": "撤销",
+    "cleared": "已从 {{name}} 移除游戏",
+    "deleted": "已删除列表 {{name}}",
+    "start": "启动队列",
+    "stop": "停止队列",
+    "skip": "跳过",
+    "settings": "队列设置",
+    "expand": "显示列表",
+    "collapse": "隐藏列表",
+    "timing": "每个游戏 {{minutes}} 分钟，休息 {{breakMinutes}} 分钟。队列只会停止由它启动的游戏。",
+    "timingNoBreak": "每个游戏 {{minutes}} 分钟，不休息。队列只会停止由它启动的游戏。",
+    "empty": "列表为空。请使用游戏上的列表按钮添加游戏。",
+    "missingGame": "游戏 {{id}}（不在 Discord 的列表中，将会跳过）",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "remove": "从列表移除",
+    "addToList": "添加到列表",
+    "removeFromList": "从列表移除（位置 {{position}}）",
+    "status": {
+      "starting": "正在启动 {{name}}...",
+      "playing": "正在运行 {{name}}（第 {{position}} 个，共 {{total}} 个），剩余 {{time}}",
+      "break": "休息中，{{name}} 将在 {{time}} 后启动"
+    },
+    "notifications": {
+      "title": "队列已完成",
+      "finished": "列表中的所有游戏都已运行完毕。",
+      "finishedClosing": "列表中的所有游戏都已运行完毕。没有其他游戏在运行，因此 Disactivity 已关闭。",
+      "stoppedTitle": "队列已停止",
+      "nothingStarted": "列表中没有任何游戏能够启动。",
+      "loginNoGames": "游戏列表未加载，因此队列没有启动。请检查网络连接，然后从应用中启动队列。",
+      "loginEmptyList": "选中的列表为空，因此队列没有启动。请在应用中添加游戏。",
+      "stopFailed": "{{name}} 的时间结束后无法关闭，因此队列已停止。请使用任务管理器关闭游戏。再次启动队列时，将从第一个游戏开始。"
+    }
+  },
+  "tray": {
+    "show": "显示",
+    "quit": "退出",
+    "running": "运行中（{{total}}）",
+    "stop": "停止 {{name}}",
+    "favorites": "启动收藏的游戏",
+    "queueStart": "启动队列：{{name}}",
+    "queueStop": "停止队列"
+  },
+  "about": {
+    "title": "关于",
+    "repository": "GitHub",
+    "releases": "新功能",
+    "reportIssue": "报告问题"
+  }
+}

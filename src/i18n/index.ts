@@ -5,16 +5,34 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import enUS from './locales/en-US.json';
 import esES from './locales/es-ES.json';
 import ptBR from './locales/pt-BR.json';
+import zhCN from './locales/zh-CN.json';
+import zhTW from './locales/zh-TW.json';
 
 const resources = {
   'en-US': { translation: enUS },
   'es-ES': { translation: esES },
   'pt-BR': { translation: ptBR },
+  'zh-CN': { translation: zhCN },
+  'zh-TW': { translation: zhTW },
   // Fallback mappings for base language codes
   'en': { translation: enUS },
   'es': { translation: esES },
   'pt': { translation: ptBR },
 };
+
+/** Chinese comes from the system with a region (zh-HK) or a script (zh-Hant-MO): Taiwan,
+ *  Hong Kong and Macau read Traditional, everything else Simplified. */
+const resolveChinese = (language: string) => {
+  if (!/^zh\b/i.test(language)) return language;
+  if (/-hans\b/i.test(language)) return 'zh-CN';
+  return /-(hant|tw|hk|mo)\b/i.test(language) ? 'zh-TW' : 'zh-CN';
+};
+
+// Before init, which already picks the first language. The page language also decides
+// which Chinese font Windows uses.
+i18n.on('languageChanged', (language) => {
+  document.documentElement.lang = language;
+});
 
 i18n
   .use(LanguageDetector)
@@ -22,7 +40,7 @@ i18n
   .init({
     resources,
     fallbackLng: 'en-US',
-    supportedLngs: ['en-US', 'es-ES', 'pt-BR', 'en', 'es', 'pt'],
+    supportedLngs: ['en-US', 'es-ES', 'pt-BR', 'zh-CN', 'zh-TW', 'en', 'es', 'pt'],
     interpolation: {
       escapeValue: false, // React already escapes values
     },
@@ -31,11 +49,8 @@ i18n
       order: ['localStorage', 'navigator', 'htmlTag'],
       lookupLocalStorage: 'disactivityLanguage',
       caches: [],
+      convertDetectedLanguage: resolveChinese,
     },
   }).catch(console.error);
-
-i18n.on('languageChanged', (language) => {
-  document.documentElement.lang = language;
-});
 
 export default i18n;

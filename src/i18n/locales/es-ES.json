@@ -138,7 +138,9 @@
     "languages": {
       "ptBR": "Português (Brasil)",
       "enUS": "English",
-      "esES": "Español"
+      "esES": "Español",
+      "zhTW": "繁體中文",
+      "zhCN": "简体中文"
     },
     "questTimer": {
       "title": "Temporizador de misión",
