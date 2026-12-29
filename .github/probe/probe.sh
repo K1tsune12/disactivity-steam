@@ -9,10 +9,6 @@ for n in factorio celeste.exe; do cp /usr/bin/sleep $W/$n; $W/$n 300 & done
 PY=$(readlink -f $(command -v python3)); cp $PY $W/hades.exe
 PYTHONHOME=/usr $W/hades.exe .github/probe/window.py Hades &
 sleep 1
-dis() { nm -S $MOD | awk -v f="$1" '$4==f{print $1,$2}' | while read A L; do echo "FUNC $1"; objdump -d -C --no-show-raw-insn --start-address=0x$A --stop-address=$(printf '0x%x' $((0x$A+0x$L))) $MOD | grep -E '^ ' | cut -c1-150 | head -$2; done; }
-dis _ZN7discord15ProcessObserver4PollEv 130
-dis _ZN7discord15ProcessObserver12PlatformInitEv 40
-dis _ZN7discord15ProcessObserver15PlatformPollNowEv 60
 cat > /tmp/gdb.txt <<'G'
 set pagination off
 set confirm off
@@ -56,5 +52,9 @@ end
 continue
 G
 export LD_PRELOAD=
-timeout 45 gdb -q -batch -x /tmp/gdb.txt --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json gdb 14 plain 2>&1 | grep -E "TRACE|skip|breakpoint|Breakpoint|^\[gdb|rror|Catch" | cut -c1-420 | head -80
+for mode in plain client candidates all; do
+timeout 45 gdb -q -batch -x /tmp/gdb.txt --args env LD_PRELOAD=libXi.so.6 $(which node) .github/probe/detect.cjs $MOD $W/detectable.json $mode 14 $mode 2>&1 | grep -E "TRACE|skip|^\[$mode|rror" | grep -v exports: | cut -c1-600 | head -60 > /tmp/$mode.txt &
+done
+sleep 40
+cat /tmp/plain.txt /tmp/client.txt /tmp/candidates.txt /tmp/all.txt
 exit 0
