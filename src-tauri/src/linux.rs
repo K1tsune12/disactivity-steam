@@ -54,28 +54,46 @@ fn system_command(program: &str) -> Command {
     command
 }
 
+fn pid_namespace(pid: u32) -> Option<PathBuf> {
+    fs::read_link(format!("/proc/{}/ns/pid", pid)).ok()
+}
+
+/// Discord's main processes: its helpers (renderer, zygote...) have a --type argument
+fn main_discord_processes() -> Vec<u32> {
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|pid: &u32| {
+            let read = |file: &str| fs::read(format!("/proc/{}/{}", pid, file)).unwrap_or_default();
+            DISCORD_PROCESSES.contains(&String::from_utf8_lossy(&read("comm")).trim())
+                && !String::from_utf8_lossy(&read("cmdline")).contains("--type=")
+        })
+        .collect()
+}
+
+/// The sandbox Discord's main process runs in. Discord also has a second sandbox, for its
+/// web pages, that `flatpak ps` lists the same way: games started there are not detected.
 fn running_flatpak() -> Option<(String, u32)> {
     let output = system_command("flatpak")
         .args(["ps", "--columns=application,child-pid"])
         .output()
         .ok()?;
+    let namespaces: Vec<PathBuf> = main_discord_processes().into_iter().filter_map(pid_namespace).collect();
     let listed = String::from_utf8_lossy(&output.stdout);
     listed.lines().find_map(|line| {
         let mut columns = line.split_whitespace();
         let app_id = columns.next().filter(|id| DISCORD_FLATPAKS.contains(id))?;
         let pid = columns.next()?.parse().ok().filter(|pid| *pid > 0)?;
-        Some((app_id.to_string(), pid))
+        namespaces.contains(&pid_namespace(pid)?).then(|| (app_id.to_string(), pid))
     })
 }
 
 fn native_discord_running() -> bool {
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return false;
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| fs::read_to_string(entry.path().join("comm")).ok())
-        .any(|name| DISCORD_PROCESSES.contains(&name.trim()))
+    let own = pid_namespace(std::process::id());
+    main_discord_processes().into_iter().any(|pid| pid_namespace(pid) == own)
 }
 
 fn flatpak_installed() -> bool {
