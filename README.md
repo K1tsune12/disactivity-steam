@@ -51,7 +51,7 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 - 🪟 **Window memory**: size, position and maximized state are kept between launches
 - 📴 **Works offline**: when Discord's list can't be downloaded, the app opens with the last saved list and tells you how old it is
 - 🗑️ **Automatic cleanup**: everything the app creates is removed when you stop a game or close the app. If the app crashes or is killed, the next launch takes over the fake games that are still running, timers included, and removes the rest
-- 🐧 **Windows and Linux**: the same app on both, Steam Deck included
+- 🐧 **Windows and Linux**: the same app on both, Steam Deck included. The Linux version is in beta, being tested on SteamOS and Bazzite
 - 🌐 **Languages**: Portuguese (Brazil), English, Spanish, Traditional Chinese and Simplified Chinese, chosen in Settings or taken from the system
 
 ## 📸 Screenshots
@@ -69,11 +69,13 @@ Most games added to Discord since 2025 (EA Sports FC 27, Madden NFL 27, NHL 27, 
 Get the latest version from the [Releases](https://github.com/K1tsune12/disactivity-steam/releases/latest) page.
 
 - **Windows**: an installer, and a portable `.exe` that runs without installing
-- **Linux and Steam Deck**: an `.AppImage` that runs without installing, see [Linux and Steam Deck](#-linux-and-steam-deck)
+- **Linux and Steam Deck (beta)**: an `.AppImage` that runs without installing, see [Linux and Steam Deck](#-linux-and-steam-deck)
 
 All of them update themselves, after asking you.
 
 ## 🐧 Linux and Steam Deck
+
+> 🧪 **The Linux version is still being tested, on SteamOS (Steam Deck) and Bazzite.** Expect rough edges, and please [report problems](https://github.com/K1tsune12/disactivity-steam/issues). It is not confirmed yet whether Discord's PC quests count the time on Linux.
 
 1. Download the `.AppImage` file, allow it to run (Properties > Permissions > Executable) and open it. On the Steam Deck, do it in Desktop Mode
 2. **Open Discord first**, then start a game. The Discord desktop app is needed, as a Flatpak (like the one in the Steam Deck's Discover store) or installed another way
