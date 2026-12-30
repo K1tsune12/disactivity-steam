@@ -165,6 +165,11 @@ try {
     check(await waitFor(() => notifications().at(-1)?.title === "Hades"), "the timer notifies", JSON.stringify(notifications().at(-1)))
     check(played().at(-1).endsWith("Windows Notify Calendar.wav"), "the timer plays its sound")
 
+    // The timer also stops the Steam game after its minute, which ends around the update: it
+    // must not count as a game that Discord lost
+    await settings({ questTimerMinutes: 60 })
+    await reload()
+
     // Updates: one that is not signed by the project, then a good one
     await start(HADES)
     const info = await invoke("check_update")
@@ -195,13 +200,10 @@ try {
     const resumed = () => ["Stop Hades", "Stop Symbiosis"].every((text) => trayMenu().includes(text))
     check(await waitFor(resumed, 20000), "the updated app has the games running")
     check(!fs.existsSync(`${config}/disactivity/resume_after_update.json`), "the list of games to start again is gone")
-    // Discord looks every five seconds. The first look replaces the list of the old version, and
-    // can fall between the two versions, when no game runs: then only the next one has them.
-    const updated = Date.now()
+    // Discord looks every five seconds, and can look between the two versions
     await sleep(6000)
-    const first = detected()
     const both = () => detected().includes(HADES) && detected().includes(SYMBIOSIS)
-    check(await waitFor(both, 14000), "Discord detects them after the update", `first ${first.length}, then ${detected().length} after ${Date.now() - updated} ms`)
+    check(await waitFor(both), "Discord detects them after the update", `${detected()}`)
 
     // Quit from the tray, then what the desktop does at sign-in
     trayClick("Quit")
