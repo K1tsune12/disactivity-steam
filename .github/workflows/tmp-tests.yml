@@ -8,6 +8,10 @@ jobs:
   library:
     runs-on: ubuntu-22.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [keep, remove, steam-first]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,4 +22,4 @@ jobs:
           sudo apt-get install -y -qq flatpak xvfb dbus-x11 openbox libxi6 libxtst6 patchelf >/dev/null
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak --user install -y --noninteractive flathub com.discordapp.Discord | tail -1
-      - run: dbus-run-session -- xvfb-run -a bash .github/linux-test/tmp-library.sh
+      - run: dbus-run-session -- xvfb-run -a bash .github/linux-test/tmp-library.sh ${{ matrix.mode }}
