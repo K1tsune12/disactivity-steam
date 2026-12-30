@@ -165,6 +165,10 @@ try {
     check(await waitFor(() => notifications().at(-1)?.title === "Hades"), "the timer notifies", JSON.stringify(notifications().at(-1)))
     check(played().at(-1).endsWith("Windows Notify Calendar.wav"), "the timer plays its sound")
 
+    // The timer stops every game after its minute, and the Steam game gets there during the
+    // update: from here on it has to be out of the way
+    await settings({ questTimerMinutes: Number(process.env.TIMER_AFTER || 60), customTimerOptions: [1, 2], timerEndAction: "stop", closeToTray: true })
+
     // Updates: one that is not signed by the project, then a good one
     await start(HADES)
     const info = await invoke("check_update")
@@ -202,6 +206,13 @@ try {
     const first = detected()
     const both = () => detected().includes(HADES) && detected().includes(SYMBIOSIS)
     check(await waitFor(both, 14000), "Discord detects them after the update", `first ${first.length}, then ${detected().length} after ${Date.now() - updated} ms`)
+
+    // TEMPORARY PROOF
+    if (process.env.TIMER_AFTER) {
+        console.log("proof: before", JSON.stringify(detected()), JSON.stringify(trayMenu()))
+        await sleep(75000)
+        console.log("proof: after", JSON.stringify(detected()), JSON.stringify(trayMenu()), JSON.stringify(notifications().at(-1)))
+    }
 
     // Quit from the tray, then what the desktop does at sign-in
     trayClick("Quit")
